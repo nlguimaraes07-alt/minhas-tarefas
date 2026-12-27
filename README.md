@@ -5,7 +5,7 @@ App web instalável (PWA) para tarefas pessoais. Funciona offline. Sem login, gu
 - **Fixas**: repetem todo dia, em certos dias da semana ou num dia do mês, e desmarcam sozinhas.
 - **Variáveis**: tarefas avulsas, com ou sem data, que ficam até serem concluídas.
 - **Crítico**: fica no topo e o aviso se repete a cada hora, até 3 vezes. **Grupos** juntam tarefas parecidas.
-- **Notas**: anotações simples, com busca, que podem virar tarefa.
+- **Notas**: anotações simples, com busca, que podem virar tarefa. No celular, dá para ditar (o navegador transcreve pela internet).
 
 Toque no quadrado para marcar como feita e no nome para renomear, mudar o tipo ou apagar.
 

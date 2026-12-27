@@ -114,6 +114,9 @@ li.crit{box-shadow:inset 4px 0 var(--danger)}
 .note small{color:var(--soft);font-size:.85rem}
 #nt{width:100%;height:min(46dvh,420px);resize:none;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:inherit;padding:12px 14px}
 #noteDlg{width:min(620px,calc(100vw - 24px))}
+#mic{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin-top:10px;border:1.5px solid var(--line);border-radius:10px;font-weight:600}
+#mic svg{width:22px;height:22px}
+#mic[aria-pressed=true]{background:var(--danger);border-color:var(--danger);color:var(--card)}
 #noteDlg .actions{flex-wrap:wrap;margin-top:10px}
 #msg{color:var(--danger)}
 dialog h2{margin-bottom:14px;font-size:1.2rem}
@@ -179,6 +182,8 @@ dialog .types{margin-top:12px}
 </form></dialog>
 <dialog id="noteDlg" aria-label="Nota">
   <textarea id="nt" aria-label="Texto da nota" placeholder="Escreva aqui"></textarea>
+  <button id="mic" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Ditar</span></button>
+  <p class="hint" id="micMsg" role="status"></p>
   <div class="actions"><button class="del" id="ndel">Apagar</button><button id="npin"></button><button id="ntask">Virar tarefa</button><button class="primary" id="nclose">Fechar</button></div>
 </dialog>
 <dialog id="conf" aria-labelledby="ct">
@@ -503,16 +508,48 @@ function removeNote(n, msg){
   const back = {...n}; notes = notes.filter(x => x.id !== n.id); saveNotes({del: 'n/' + n.id});
   toast(msg, () => { notes = notes.filter(x => x.id !== back.id).concat(back); saveNotes({put: asDoc(back)}); });
 }
-$('nt').oninput = () => { clearTimeout(noteTimer); noteTimer = setTimeout(storeNote, 500); };
-$('noteDlg').addEventListener('close', () => { storeNote(); const n = note(); if (n && !$('nt').value.trim()) removeNote(n, 'Nota apagada'); noteId = null; });
+$('nt').oninput = () => { if (rec) stopMic(); clearTimeout(noteTimer); noteTimer = setTimeout(storeNote, 500); };
+$('noteDlg').addEventListener('close', () => { stopMic(); storeNote(); const n = note(); if (n && !$('nt').value.trim()) removeNote(n, 'Nota apagada'); noteId = null; });
+// Ditado, só no celular: usa o reconhecimento de voz do navegador, que transcreve pela internet.
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+$('mic').hidden = !Speech || !/Android|iPhone|iPad/.test(navigator.userAgent);
+function micState(on, msg = ''){
+  $('mic').setAttribute('aria-pressed', on); $('mic').querySelector('span').textContent = on ? 'Parar' : 'Ditar'; $('micMsg').textContent = msg;
+}
+// O que já foi transcrito fica na nota.
+function stopMic(msg){ const x = rec; rec = null; x?.abort(); micState(false, msg); }
+$('mic').onclick = () => {
+  if (rec) { const x = rec; x.stop(); setTimeout(() => rec === x && stopMic(), 2000); return; } // stop() ainda entrega o final da frase
+  const el = $('nt'), before = el.value.slice(0, el.selectionStart), after = el.value.slice(el.selectionEnd), x = rec = new Speech();
+  let msg = '';
+  x.lang = 'pt-BR'; x.interimResults = true; x.continuous = false; // contínuo repete palavras no Android
+  x.onresult = e => {
+    if (rec !== x) return;
+    let text = [...e.results].map(a => a[0].transcript).join('').trim(); if (!text) return;
+    if (!before.trim() || /[\n.!?]\s*$/.test(before)) text = text[0].toUpperCase() + text.slice(1);
+    const head = before + (before && !/\s$/.test(before) ? ' ' : '') + text;
+    el.value = head + (after && !/^\s/.test(after) ? ' ' : '') + after;
+    el.setSelectionRange(head.length, head.length); el.scrollTop = after ? el.scrollTop : el.scrollHeight;
+    clearTimeout(noteTimer); noteTimer = setTimeout(storeNote, 500);
+  };
+  x.onerror = e => {
+    msg = {'not-allowed': 'O microfone está bloqueado. Libere o microfone deste app nas configurações do Chrome.', 'service-not-allowed': 'O reconhecimento de voz está desativado neste aparelho.',
+      'audio-capture': 'Nenhum microfone encontrado.', network: 'O ditado precisa de internet. Tente de novo quando tiver conexão.', 'no-speech': 'Não ouvi nada. Toque em Ditar e fale.', aborted: ''}[e.error] ?? 'Não deu certo. Tente de novo.';
+  };
+  x.onend = () => { if (rec !== x) return; rec = null; micState(false, msg); storeNote(); };
+  micState(true, 'Ouvindo…');
+  try { x.start(); } catch { stopMic('Não deu certo. Tente de novo.'); }
+};
 const flushNote = () => { if ($('noteDlg').open || noteId) storeNote(); };
 addEventListener('pagehide', flushNote);
-document.addEventListener('visibilitychange', () => { if (document.hidden) flushNote(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (rec) stopMic(); flushNote(); } });
 $('nadd').onclick = () => openNote(null);
-$('nclose').onclick = () => { storeNote(); $('noteDlg').close(); };
-$('ndel').onclick = () => { const n = note(); clearTimeout(noteTimer); noteId = null; $('nt').value = ''; $('noteDlg').close(); if (n) removeNote(n, 'Nota apagada'); };
+$('nclose').onclick = () => { stopMic(); storeNote(); $('noteDlg').close(); };
+$('ndel').onclick = () => { stopMic(); const n = note(); clearTimeout(noteTimer); noteId = null; $('nt').value = ''; $('noteDlg').close(); if (n) removeNote(n, 'Nota apagada'); };
 $('npin').onclick = () => { storeNote(); const n = note(); if (!n) return $('nt').focus(); n.pin = !n.pin; saveNotes({patch: [asDoc(n), {pin: n.pin}]}); showPin(); };
 $('ntask').onclick = () => {
+  if (rec) stopMic();
   storeNote(); const n = note(); if (!n) return $('nt').focus();
   $('noteDlg').close(); const lines = n.text.trim().split('\n');
   openEdit({name: lines[0].slice(0, 200), type: 'once'});
