@@ -1,0 +1,12 @@
+{
+  "name": "minhas-tarefas",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/cloud.js --bundle --minify --format=esm --target=chrome100 --outfile=cloud.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "firebase": "^13.5.1"
+  }
+}

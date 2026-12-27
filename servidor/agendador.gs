@@ -1,0 +1,115 @@
+/**
+ * Agendador dos avisos do Minhas Tarefas (Google Apps Script).
+ * A chave da conta de serviço fica SÓ em Configurações do projeto > Propriedades do script,
+ * com o nome CHAVE. Nunca cole a chave neste código nem mande para ninguém.
+ *
+ * Rode "instalar" uma vez. Depois ele confere sozinho a cada 5 minutos.
+ */
+function instalar() {
+  acesso_(chave_()); // para já se a chave estiver errada
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  PropertiesService.getScriptProperties().setProperty('ULTIMA', String(Date.now()));
+  ScriptApp.newTrigger('verificar').timeBased().everyMinutes(5).create();
+  console.log('Tudo certo: agendador ligado.');
+}
+
+/** Manda um aviso agora, para conferir se chega. */
+function testar() {
+  var k = chave_(), token = acesso_(k), total = 0;
+  listar_(k, token, 'users').forEach(function (u) {
+    listar_(k, token, u.path + '/devices').forEach(function (d) {
+      if (enviar_(k, token, d, { title: 'Minhas Tarefas', body: 'Aviso de teste: está funcionando!', tag: 'teste' })) total++;
+    });
+  });
+  console.log(total ? 'Enviado para ' + total + ' aparelho(s).' : 'Nenhum aparelho com avisos ativados.');
+}
+
+function verificar() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  try {
+    var props = PropertiesService.getScriptProperties(), agora = Date.now();
+    // Se ficou parado, não despeja avisos velhos: olha no máximo 1 hora para trás.
+    var antes = Math.max(Number(props.getProperty('ULTIMA')) || agora - 300000, agora - 3600000);
+    var k = chave_(), token = acesso_(k), envios = [];
+    listar_(k, token, 'users').forEach(function (u) {
+      var avisos = avisos_(listar_(k, token, u.path + '/tasks'), u, antes, agora);
+      if (!avisos.length) return;
+      listar_(k, token, u.path + '/devices').forEach(function (d) {
+        avisos.forEach(function (a) { envios.push([d, a]); });
+      });
+    });
+    props.setProperty('ULTIMA', String(agora)); // só avança se a leitura deu certo
+    envios.forEach(function (e) { enviar_(k, token, e[0], e[1]); });
+  } finally { lock.releaseLock(); }
+}
+
+/** Quais avisos caem no intervalo (antes, agora], no fuso do usuário. */
+function avisos_(tarefas, usuario, antes, agora) {
+  var tz = usuario.tz || 'America/Sao_Paulo';
+  var f = function (ms, fmt) { return Utilities.formatDate(new Date(ms), tz, fmt); };
+  var de = f(antes, 'yyyy-MM-dd HH:mm'), ate = f(agora, 'yyyy-MM-dd HH:mm');
+  // Perto da meia-noite o intervalo pega dois dias: cada aviso é conferido no dia em que foi marcado.
+  var dias = [de.slice(0, 10), ate.slice(0, 10)].filter(function (d, i, l) { return l.indexOf(d) === i; }), avisos = [];
+  dias.forEach(function (dia) {
+    var naHora = function (h) { var x = dia + ' ' + h; return !!h && x > de && x <= ate; };
+    var pendentes = tarefas.filter(function (t) { return t.type === 'daily' ? !(t.doneOn >= dia) : !t.doneOn; })
+      .sort(function (a, b) { return a.created - b.created; });
+    pendentes.filter(function (t) { return naHora(t.time); }).forEach(function (t) {
+      avisos.push({ title: t.name, body: 'Ainda não foi feita. Aviso das ' + t.time + '.', tag: 'tarefa-' + t.id });
+    });
+    if (naHora(usuario.summary) && pendentes.length) {
+      var nomes = pendentes.slice(0, 8).map(function (t) { return '• ' + t.name; });
+      if (pendentes.length > 8) nomes.push('e mais ' + (pendentes.length - 8));
+      avisos.push({ title: pendentes.length === 1 ? 'Falta 1 tarefa' : 'Faltam ' + pendentes.length + ' tarefas', body: nomes.join('\n'), tag: 'resumo' });
+    }
+  });
+  return avisos;
+}
+
+function chave_() {
+  var v = PropertiesService.getScriptProperties().getProperty('CHAVE');
+  if (!v) throw new Error('Falta a propriedade CHAVE nas Configurações do projeto.');
+  return JSON.parse(v);
+}
+
+function acesso_(k) {
+  var s = Math.floor(Date.now() / 1000), b64 = function (x) { return Utilities.base64EncodeWebSafe(x).replace(/=+$/, ''); };
+  var corpo = b64(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + b64(JSON.stringify({
+    iss: k.client_email, aud: 'https://oauth2.googleapis.com/token', iat: s, exp: s + 3600,
+    scope: 'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging' }));
+  var r = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', { method: 'post', payload: {
+    grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+    assertion: corpo + '.' + b64(Utilities.computeRsaSha256Signature(corpo, k.private_key)) } });
+  return JSON.parse(r.getContentText()).access_token;
+}
+
+function base_(k) { return 'https://firestore.googleapis.com/v1/projects/' + k.project_id + '/databases/(default)/documents/'; }
+
+function listar_(k, token, path) {
+  var itens = [], pagina = '';
+  do {
+    var r = JSON.parse(UrlFetchApp.fetch(base_(k) + path + '?pageSize=300' + (pagina ? '&pageToken=' + encodeURIComponent(pagina) : ''),
+      { headers: { Authorization: 'Bearer ' + token } }).getContentText());
+    (r.documents || []).forEach(function (d) {
+      var o = { id: d.name.split('/').pop(), path: d.name.split('/documents/')[1] };
+      Object.keys(d.fields || {}).forEach(function (c) {
+        var v = d.fields[c]; o[c] = 'integerValue' in v ? Number(v.integerValue) : 'stringValue' in v ? v.stringValue : 'doubleValue' in v ? v.doubleValue : null;
+      });
+      itens.push(o);
+    });
+    pagina = r.nextPageToken;
+  } while (pagina);
+  return itens;
+}
+
+function enviar_(k, token, aparelho, dados) {
+  var r = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + k.project_id + '/messages:send', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + token },
+    payload: JSON.stringify({ message: { token: aparelho.token, data: dados, webpush: { headers: { Urgency: 'high', TTL: '3600' } } } }) });
+  if (r.getResponseCode() === 200) return true;
+  if (r.getResponseCode() === 404) // aparelho desinstalou o app ou desligou os avisos
+    UrlFetchApp.fetch(base_(k) + aparelho.path, { method: 'delete', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + token } });
+  console.warn('Aviso não enviado: ' + r.getResponseCode() + ' ' + r.getContentText());
+  return false;
+}

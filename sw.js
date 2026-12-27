@@ -1,6 +1,6 @@
 // Abre do cache (funciona offline) e atualiza em segundo plano para a próxima abertura.
-const PREFIX = 'minhas-tarefas-', CACHE = PREFIX + 'v1';
-const FILES = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/icon-180.png'];
+const PREFIX = 'minhas-tarefas-', CACHE = PREFIX + 'v2';
+const FILES = ['./', 'cloud.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/icon-180.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())));
 // Só apaga caches deste app: outros sites do mesmo usuário dividem a mesma origem.
@@ -14,4 +14,15 @@ self.addEventListener('fetch', e => {
   });
   e.waitUntil(net.catch(() => {}));
   e.respondWith(caches.open(CACHE).then(c => c.match(key)).then(hit => hit || net));
+});
+
+// Avisos enviados pelo agendador (servidor/agendador.gs).
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data.json().data || {}; } catch {}
+  e.waitUntil(self.registration.showNotification(d.title || 'Minhas Tarefas', {
+    body: d.body || '', tag: d.tag || 'minhas-tarefas', renotify: true, icon: 'icons/icon-192.png', lang: 'pt-BR'}));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({type: 'window'}).then(ws => ws.length ? ws[0].focus() : self.clients.openWindow(self.registration.scope)));
 });

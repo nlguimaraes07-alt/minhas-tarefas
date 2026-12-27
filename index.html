@@ -23,6 +23,9 @@ header,main,.bar{width:100%;max-width:620px;margin:0 auto;padding-inline:16px}
 header{padding-top:calc(20px + env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between;gap:12px}
 h1{font-size:1.5rem;line-height:1.2;margin:0;font-weight:700}
 h1::first-letter{text-transform:uppercase}
+header div{display:flex;gap:4px;align-items:center}
+#gear{width:44px;height:44px;display:grid;place-items:center;border-radius:10px;color:var(--soft)}
+#gear svg{width:24px;height:24px}
 #install{background:var(--accent);color:var(--on);border-radius:10px;padding:0 16px;min-height:44px;font-weight:600}
 main{flex:1;padding-bottom:24px}
 section{margin-top:26px}
@@ -38,6 +41,7 @@ li+li{border-top:1px solid var(--line)}
 .done .check i{background:var(--accent);border-color:var(--accent)}
 .done .check svg{opacity:1}
 .name{flex:1;min-width:0;text-align:left;padding:14px 14px 14px 0;min-height:54px;overflow-wrap:anywhere}
+.name small{display:block;color:var(--soft);font-size:.85rem;font-variant-numeric:tabular-nums}
 .done .name{color:var(--soft);text-decoration:line-through}
 .li-focus:focus-visible,li button:focus-visible{outline-offset:-3px}
 .empty{color:var(--soft);margin:0;padding:14px 16px;border:1px dashed var(--line);border-radius:14px}
@@ -52,6 +56,7 @@ details[open] summary::before{transform:rotate(90deg)}
 .types label{position:relative;flex:1}
 .types input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0}
 .types span{display:grid;place-items:center;min-height:44px;border:1.5px solid var(--line);border-radius:10px;color:var(--soft)}
+.types .set span{border-color:var(--accent);color:var(--accent);font-weight:600}
 .types input:checked+span{border-color:var(--accent);color:var(--accent);font-weight:600}
 .types input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
 .row{display:flex;gap:8px}
@@ -59,6 +64,13 @@ details[open] summary::before{transform:rotate(90deg)}
 .primary{background:var(--accent);color:var(--on);border-radius:10px;min-height:50px;padding:0 18px;font-weight:600}
 dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);width:min(440px,calc(100vw - 32px));padding:20px}
 dialog::backdrop{background:#0008}
+.field{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;min-height:48px}
+.field>span:first-child{flex:1}
+.time{height:48px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px}
+.field button,.wide{min-height:48px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);font-weight:600}
+.wide{width:100%;margin-top:14px}
+.hint{color:var(--soft);font-size:.95rem;margin:6px 0 0}
+#msg{color:var(--danger)}
 dialog h2{margin-bottom:14px;font-size:1.2rem}
 dialog .types{margin-top:12px}
 .actions{display:flex;gap:4px;margin-top:18px;align-items:center}
@@ -70,7 +82,7 @@ dialog .types{margin-top:12px}
 </style>
 </head>
 <body>
-<header><h1 id="date"></h1><button id="install" hidden>Instalar</button></header>
+<header><h1 id="date"></h1><div><button id="install" hidden>Instalar</button><button id="gear" aria-label="Sincronização e avisos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/></svg></button></div></header>
 <main>
   <section aria-labelledby="hd"><div class="head"><h2 id="hd">Todo dia</h2><span class="count" id="cd"></span></div>
     <ul id="daily"></ul><p class="empty" id="ed">Nenhuma tarefa fixa. As que você criar aqui desmarcam sozinhas a cada novo dia.</p></section>
@@ -81,7 +93,8 @@ dialog .types{margin-top:12px}
 <div class="bar"><form id="add" autocomplete="off">
   <fieldset class="types" aria-label="Tipo da tarefa">
     <label><input type="radio" name="type" value="daily" checked><span>Todo dia</span></label>
-    <label><input type="radio" name="type" value="once"><span>Variável</span></label></fieldset>
+    <label><input type="radio" name="type" value="once"><span>Variável</span></label>
+    <label id="nl"><input type="time" id="nt" aria-label="Horário do aviso (opcional)"><span>Horário</span></label></fieldset>
   <div class="row"><input class="text" id="new" aria-label="Nova tarefa" placeholder="Nova tarefa" maxlength="200" enterkeyhint="done"><button class="primary">Criar</button></div>
 </form></div>
 <dialog id="edit" aria-labelledby="et"><form id="ef" autocomplete="off">
@@ -90,20 +103,53 @@ dialog .types{margin-top:12px}
   <fieldset class="types" aria-label="Tipo da tarefa">
     <label><input type="radio" name="etype" value="daily"><span>Todo dia</span></label>
     <label><input type="radio" name="etype" value="once"><span>Variável</span></label></fieldset>
+  <div class="field"><span id="tl">Avisar às</span><input class="time" type="time" id="etime" aria-labelledby="tl"><button type="button" id="notime">Sem aviso</button></div>
   <div class="actions"><button type="button" class="del" id="del">Apagar</button><button type="button" id="cancel">Cancelar</button><button class="primary">Salvar</button></div>
 </form></dialog>
+<dialog id="conf" aria-labelledby="ct">
+  <h2 id="ct">Sincronização e avisos</h2>
+  <div id="out"><p class="hint">Entre com sua conta Google para ver as mesmas tarefas no celular e no PC e receber avisos.</p><button class="primary wide" id="login">Entrar com Google</button></div>
+  <div id="in" hidden>
+    <p class="hint" id="who"></p>
+    <div class="field"><span>Avisos neste aparelho</span><button id="push"></button></div>
+    <div class="field"><span id="sl">Resumo do dia às</span><input class="time" type="time" id="sum" aria-labelledby="sl"></div>
+    <p class="hint">O resumo lista o que ainda não foi feito. Deixe o horário em branco para não receber.</p>
+    <button class="wide" id="logout">Sair da conta</button>
+  </div>
+  <p class="hint" id="msg" role="alert"></p>
+  <div class="actions"><button class="primary" id="cclose" style="margin-left:auto">Fechar</button></div>
+</dialog>
 <div id="toast" role="status" hidden><span></span><button>Desfazer</button></div>
 <script>
 'use strict';
 const KEY = 'minhas-tarefas:v1', $ = id => document.getElementById(id);
-// tarefa: {id, name, type: 'daily'|'once', doneOn: 'AAAA-MM-DD'|null}
+// tarefa: {id, name, type: 'daily'|'once', doneOn: 'AAAA-MM-DD'|null, time: 'HH:MM'|null, created: número}
 // Uma tarefa "todo dia" só conta como feita se doneOn for hoje: por isso desmarca sozinha.
 const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); };
 const isDone = t => t.type === 'daily' ? t.doneOn === today() : !!t.doneOn;
-function load(){ try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; } }
+function load(){ try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v.map((t, i) => ({time: null, created: i, ...t})) : []; } catch { return []; } }
 let tasks = load(), editing = null, undoTo = null, timer, shownDay;
 
-function save(){
+// Nuvem: cada mudança fica em QUEUE até o servidor confirmar, mesmo que o app feche antes.
+const QUEUE = 'minhas-tarefas:fila', SYNCED = 'minhas-tarefas:conta', PUSH = 'minhas-tarefas:avisos', DEVICE = 'minhas-tarefas:aparelho';
+let cloud = null, user = null, live = false, stopWatch = null, summary = '12:00';
+const queue = () => { try { return JSON.parse(localStorage.getItem(QUEUE)) || {}; } catch { return {}; } };
+const syncFail = e => { console.warn(e); if (e?.code === 'permission-denied') toast('A conta não tem permissão para sincronizar.'); };
+// change: {put: tarefa} | {patch: [tarefa, campos]} | {del: id}. Na fila: id -> {put} | {patch: campos} | {del}
+function sync(change){
+  if (!localStorage.getItem(SYNCED)) return;
+  const q = queue(), id = change.put?.id || change.patch?.[0].id || change.del, old = q[id];
+  q[id] = change.patch ? (old?.put ? {put: {...old.put, ...change.patch[1]}} : {patch: {...old?.patch, ...change.patch[1]}}) : change;
+  localStorage.setItem(QUEUE, JSON.stringify(q));
+  if (live) send(id, q[id]);
+}
+function send(id, c){
+  const sent = JSON.stringify(c), clear = () => { const q = queue(); if (JSON.stringify(q[id]) === sent) { delete q[id]; localStorage.setItem(QUEUE, JSON.stringify(q)); } };
+  (c.put ? cloud.put(c.put) : c.patch ? cloud.patch(id, c.patch) : cloud.del(id)).then(clear, e => e.code === 'not-found' ? clear() : syncFail(e));
+}
+function save(...changes){
+  tasks.sort((a, b) => a.created - b.created || (a.id < b.id ? -1 : 1));
+  changes.forEach(sync);
   try { localStorage.setItem(KEY, JSON.stringify(tasks)); }
   catch { toast('Não foi possível salvar neste aparelho.'); }
   render();
@@ -114,8 +160,9 @@ function item(t){
   li.innerHTML = '<button class="check" role="checkbox"><i><svg viewBox="0 0 24 24" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l5 5L19 7"/></svg></i></button><button class="name"></button>';
   const [c, n] = li.children;
   c.setAttribute('aria-checked', done); c.setAttribute('aria-label', 'Feita: ' + t.name);
-  n.textContent = t.name; n.setAttribute('aria-label', 'Editar: ' + t.name);
-  c.onclick = () => { t.doneOn = isDone(t) ? null : today(); save(); document.querySelector(`li[data-id="${t.id}"] .check`)?.focus({preventScroll:true}); };
+  n.textContent = t.name; n.setAttribute('aria-label', 'Editar: ' + t.name + (t.time ? ', aviso às ' + t.time : ''));
+  if (t.time) n.append(Object.assign(document.createElement('small'), {textContent: 'Aviso às ' + t.time}));
+  c.onclick = () => { t.doneOn = isDone(t) ? null : today(); save({patch: [t, {doneOn: t.doneOn}]}); document.querySelector(`li[data-id="${t.id}"] .check`)?.focus({preventScroll:true}); };
   n.onclick = () => openEdit(t);
   return li;
 }
@@ -139,24 +186,30 @@ function toast(msg, prev){
 }
 // Desfazer devolve só o que foi apagado, sem reverter mudanças feitas depois.
 function remove(gone, msg){
-  const back = gone.map(t => [tasks.indexOf(t), t]);
-  tasks = tasks.filter(t => !gone.includes(t)); save(); toast(msg, back);
+  const ids = gone.map(t => t.id);
+  tasks = tasks.filter(t => !ids.includes(t.id)); save(...ids.map(id => ({del: id}))); toast(msg, gone);
 }
-$('toast').lastElementChild.onclick = () => { undoTo?.forEach(([i, t]) => tasks.splice(i, 0, t)); undoTo = null; $('toast').hidden = true; save(); };
+$('toast').lastElementChild.onclick = () => { const back = undoTo || []; undoTo = null; $('toast').hidden = true; tasks.push(...back); save(...back.map(t => ({put: t}))); };
 $('clear').onclick = () => remove(tasks.filter(t => t.type === 'once' && isDone(t)), 'Concluídas apagadas');
 
 $('add').onsubmit = e => {
   e.preventDefault(); const name = $('new').value.trim(); if (!name) return $('new').focus();
   const type = e.target.elements.type.value, id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  tasks.push({id, name, type, doneOn: null}); $('new').value = ''; save();
+  const t = {id, name, type, doneOn: null, time: $('nt').value || null, created: Date.now()};
+  tasks.push(t); $('new').value = $('nt').value = ''; showTime(); save({put: t});
+  if (t.time && !localStorage.getItem(PUSH)) toast('Para receber avisos, ative no sino.');
   document.querySelector(`li[data-id="${id}"]`).scrollIntoView({block:'center'});
   navigator.storage?.persist?.(); // pede ao navegador para não descartar os dados
 };
-function openEdit(t){ editing = t.id; $('en').value = t.name; $('ef').elements.etype.value = t.type; $('edit').showModal(); }
+const showTime = () => { const v = $('nt').value; $('nt').nextElementSibling.textContent = v || 'Horário'; $('nl').classList.toggle('set', !!v); };
+$('nt').oninput = showTime;
+$('nt').onclick = () => { try { $('nt').showPicker(); } catch {} };
+$('notime').onclick = () => $('etime').value = '';
+function openEdit(t){ editing = t.id; $('etime').value = t.time || ''; $('en').value = t.name; $('ef').elements.etype.value = t.type; $('edit').showModal(); }
 const current = () => tasks.find(t => t.id === editing);
 $('ef').onsubmit = e => {
   e.preventDefault(); const t = current(), name = $('en').value.trim(); if (!name) return $('en').focus();
-  if (t) { const type = e.target.elements.etype.value; if (type !== t.type) { t.doneOn = isDone(t) ? today() : null; t.type = type; } t.name = name; save(); }
+  if (t) { const type = e.target.elements.etype.value; if (type !== t.type) { t.doneOn = isDone(t) ? today() : null; t.type = type; } t.name = name; t.time = $('etime').value || null; save({patch: [t, {name, type: t.type, doneOn: t.doneOn, time: t.time}]}); }
   $('edit').close();
 };
 $('cancel').onclick = () => $('edit').close();
@@ -166,6 +219,72 @@ $('del').onclick = () => { const t = current(); $('edit').close(); if (t) remove
 const checkDay = () => { if (shownDay !== today()) render(); };
 setInterval(checkDay, 30000); document.addEventListener('visibilitychange', checkDay);
 addEventListener('storage', e => { if (e.key === KEY || e.key === null) { tasks = load(); render(); } });
+
+// --- conta, sincronização e avisos
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const deviceId = () => { let d = localStorage.getItem(DEVICE); if (!d) localStorage.setItem(DEVICE, d = crypto.randomUUID()); return d; };
+function say(e){
+  console.warn(e); const c = e?.code || '';
+  $('msg').textContent = /popup-closed|cancelled-popup/.test(c) ? '' : /popup-blocked/.test(c) ? 'O navegador bloqueou a janela de login. Permita pop-ups e tente de novo.'
+    : /permission-denied/.test(c) ? 'Esta conta não tem permissão no banco de dados. Confira as regras do Firestore.'
+    : /network|unavailable/.test(c) ? 'Sem conexão com a internet. Tente de novo.' : 'Não deu certo. Tente de novo.' + (c ? ` (${c})` : '');
+}
+function renderAccount(){
+  $('out').hidden = !!user; $('in').hidden = !user;
+  $('who').textContent = user ? `${live ? 'Sincronizando com' : 'Conectando com'} ${user.email}` : '';
+  $('push').textContent = localStorage.getItem(PUSH) ? 'Desativar' : 'Ativar';
+  if (document.activeElement !== $('sum')) $('sum').value = summary;
+}
+async function connect(){
+  const uid = user.uid;
+  if (localStorage.getItem(SYNCED) !== uid) { // primeira vez neste aparelho: leva as tarefas que já existem
+    await cloud.ensureSettings({summary: '12:00', tz: TZ});
+    const sent = JSON.stringify(tasks); await cloud.upload(tasks);
+    if (user?.uid !== uid) return;
+    const before = Object.fromEntries(JSON.parse(sent).map(t => [t.id, JSON.stringify(t)])), q = {};
+    tasks.forEach(t => { if (before[t.id] !== JSON.stringify(t)) q[t.id] = {put: t}; delete before[t.id]; });
+    Object.keys(before).forEach(id => q[id] = {del: id}); // mudou algo durante o envio
+    localStorage.setItem(QUEUE, JSON.stringify(q)); localStorage.setItem(SYNCED, uid);
+  }
+  live = true;
+  for (const [id, c] of Object.entries(queue())) send(id, c);
+  stopWatch = cloud.watch((list, fromCache) => {
+    if (fromCache && !list.length && tasks.length) return; // cache ainda vazio: espera o servidor
+    tasks = list; save();
+  }, s => { summary = s.summary || ''; renderAccount(); }, e => { live = false; syncFail(e); renderAccount(); });
+  if (localStorage.getItem(PUSH) && Notification.permission === 'granted') cloud.enablePush(deviceId()).catch(console.warn);
+}
+import('./cloud.js').then(c => {
+  cloud = c;
+  c.onUser(async u => {
+    stopWatch?.(); stopWatch = null; live = false; user = u; renderAccount();
+    if (u) try { await connect(); $('msg').textContent = ''; } catch (e) { say(e); }
+    renderAccount();
+  });
+}).catch(console.warn);
+$('gear').onclick = () => { $('msg').textContent = ''; renderAccount(); $('conf').showModal(); if (user && !live) connect().then(renderAccount, say); };
+$('cclose').onclick = () => $('conf').close();
+$('login').onclick = () => { $('msg').textContent = ''; cloud ? cloud.login().catch(say) : say({code: 'network'}); };
+$('logout').onclick = async () => {
+  if (!navigator.onLine) return say({code: 'network'});
+  try {
+    if (localStorage.getItem(PUSH)) await cloud.disablePush(deviceId());
+    await cloud.logout();
+    [SYNCED, QUEUE, PUSH].forEach(k => localStorage.removeItem(k)); tasks = []; save(); // continuam na conta
+  } catch (e) { say(e); }
+};
+$('sum').onchange = () => { summary = $('sum').value; if (live) cloud.saveSettings({summary, tz: TZ}).catch(say); };
+$('push').onclick = async () => {
+  const b = $('push'); $('msg').textContent = ''; b.disabled = true;
+  try {
+    if (localStorage.getItem(PUSH)) { await cloud.disablePush(deviceId()); localStorage.removeItem(PUSH); }
+    else if (!live) say({code: 'network'});
+    else if (!await cloud.pushSupported()) $('msg').textContent = 'Este navegador não aceita avisos.';
+    else if (await Notification.requestPermission() !== 'granted') $('msg').textContent = 'Os avisos estão bloqueados. Libere as notificações deste app nas configurações do navegador.';
+    else { await cloud.enablePush(deviceId()); localStorage.setItem(PUSH, '1'); }
+  } catch (e) { say(e); }
+  b.disabled = false; renderAccount();
+};
 
 let prompt; addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; $('install').hidden = false; });
 $('install').onclick = () => { prompt?.prompt(); $('install').hidden = true; };
