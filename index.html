@@ -118,6 +118,7 @@ body.lousa{background:var(--board) radial-gradient(var(--dot) 1.2px,transparent 
 .mini{display:flex;flex-wrap:wrap;gap:5px;margin-top:auto;padding-top:12px}
 .mini i{width:20px;height:20px;border-radius:3px;background:var(--c)}
 .mini i.d{opacity:.3}
+.mini i.f{background:none;border:2px dashed var(--soft)}
 .mini span{color:var(--soft);font-size:.85rem;line-height:20px}
 .new2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
 .dash{border:2px dashed var(--soft);border-radius:12px;min-height:56px;color:var(--ink);background:var(--board)}
@@ -445,12 +446,12 @@ function addBoard(name, color){
 const rankOf = t => isDone(t) ? 5 : critTop(t) ? 0 : late(t) ? 1 : future(t) ? 4 : t.time ? 2 : 3;
 const byRank = (a, b) => rankOf(a) - rankOf(b) || ([1, 4].includes(rankOf(a)) ? a.date.localeCompare(b.date) : 0) || (a.time || '99').localeCompare(b.time || '99') || a.created - b.created;
 const boardTasks = g => tasks.filter(t => t.type !== 'gone' && (t.group || '') === g && inToday(t)).sort(byRank);
-const tally = l => { const x = l.filter(t => !future(t)); return x.length ? `${x.filter(isDone).length} de ${x.length}` : 'nada para hoje'; };
+const tally = l => { const x = l.filter(t => !future(t)); return x.length ? `${x.filter(isDone).length} de ${x.length}` : l.length ? `${l.length} para depois` : 'nada para hoje'; };
 const dash = (text, g) => { const li = document.createElement('li'), b = Object.assign(document.createElement('button'), {className: 'dash', textContent: text, onclick: () => newTask(g)}); li.style.cssText = 'display:grid;background:none;box-shadow:none'; li.append(b); return li; };
 const newTask = g => openEdit({name: '', type: lastType, group: g});
 let lastType = 'daily';
 function boardCard(g){
-  const l = boardTasks(g), e = document.createElement('section'), b = document.createElement('button'), name = g || 'Sem quadro', now = l.filter(t => !future(t)), hot = l.some(critTop);
+  const l = boardTasks(g), e = document.createElement('section'), b = document.createElement('button'), name = g || 'Sem quadro', hot = l.some(critTop);
   e.className = 'board' + (hot ? ' crit' : ''); e.dataset.name = g; e.style.setProperty('--c', colorOf(g));
   b.innerHTML = '<b></b><span class="count"></span>'; b.children[0].textContent = name; b.children[1].textContent = tally(l);
   b.setAttribute('aria-label', `Abrir quadro ${name}, ${tally(l)}${hot ? ', com crítico pendente' : ''}`);
@@ -459,8 +460,8 @@ function boardCard(g){
   if (wide.matches) { const ul = document.createElement('ul'); ul.className = 'postits'; ul.append(...l.map(t => item(t)), dash('+ Atividade', g)); e.append(ul); }
   else {
     const m = document.createElement('span'); m.className = 'mini'; m.setAttribute('aria-hidden', true);
-    [...now].sort((a, b) => isDone(b) - isDone(a)).slice(0, 12).forEach(t => m.append(Object.assign(document.createElement('i'), {className: isDone(t) ? 'd' : ''})));
-    if (now.length > 12) m.append(Object.assign(document.createElement('span'), {textContent: '+' + (now.length - 12)}));
+    [...l].sort((a, b) => isDone(b) - isDone(a)).slice(0, 12).forEach(t => m.append(Object.assign(document.createElement('i'), {className: isDone(t) ? 'd' : future(t) ? 'f' : ''})));
+    if (l.length > 12) m.append(Object.assign(document.createElement('span'), {textContent: '+' + (l.length - 12)}));
     b.append(m);
   }
   return e;
@@ -486,7 +487,7 @@ function render(){
   const live_ = tasks.filter(t => t.type !== 'gone'), off = offToday(), rest = live_.filter(t => t.type === 'daily' && !inToday(t)), restName = off ? 'Fixas em pausa' : 'Fixas de outros dias';
   if (show === 'board') {
     const l = boardTasks(board), o = rest.filter(t => (t.group || '') === board);
-    $('date').textContent = board || 'Sem quadro'; $('sub').textContent = tally(l) + (tally(l)[0] === 'n' ? '' : ' feitas');
+    $('date').textContent = board || 'Sem quadro'; $('sub').textContent = tally(l) + (/ de /.test(tally(l)) ? ' feitas' : '');
     $('board').style.setProperty('--c', colorOf(board));
     $('notesOf').replaceChildren(...l.map(t => item(t)), dash('+ Atividade', board));
     fill($('others'), o); $('otherBox').hidden = !o.length; $('os').textContent = `${restName} (${o.length})`;
