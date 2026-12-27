@@ -24,6 +24,25 @@ function testar() {
   console.log(total ? 'Enviado para ' + total + ' aparelho(s).' : 'Nenhum aparelho com avisos ativados.');
 }
 
+/** Mostra o que o agendador está vendo, sem enviar nada. */
+function diagnosticar() {
+  var k = chave_(), token = acesso_(k), ultima = Number(PropertiesService.getScriptProperties().getProperty('ULTIMA'));
+  var ligado = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'verificar'; });
+  var linhas = ['Agendador ligado: ' + (ligado ? 'sim' : 'NÃO')], usuarios = listar_(k, token, 'users');
+  if (!usuarios.length) linhas.push('Nenhuma conta encontrada no banco.');
+  usuarios.forEach(function (u) {
+    var tz = u.tz || 'America/Sao_Paulo', f = function (ms) { return Utilities.formatDate(new Date(ms), tz, 'yyyy-MM-dd HH:mm'); };
+    var tarefas = listar_(k, token, u.path + '/tasks'), hoje = f(Date.now()).slice(0, 10);
+    linhas.push('Fuso: ' + tz + ' | agora: ' + f(Date.now()) + ' | última verificação: ' + (ultima ? f(ultima) : 'nunca'));
+    linhas.push('Resumo: ' + (u.summary || 'desligado') + ' | aparelhos: ' + listar_(k, token, u.path + '/devices').length + ' | tarefas: ' + tarefas.length);
+    tarefas.filter(function (t) { return t.time; }).forEach(function (t) {
+      var feita = t.type === 'daily' ? t.doneOn >= hoje : !!t.doneOn;
+      linhas.push('- "' + t.name + '" às ' + t.time + (feita ? ' (feita)' : ' (pendente)') + ', criada em ' + f(t.created));
+    });
+  });
+  console.log(linhas.join('\n'));
+}
+
 function verificar() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;
@@ -40,7 +59,8 @@ function verificar() {
       });
     });
     props.setProperty('ULTIMA', String(agora)); // só avança se a leitura deu certo
-    envios.forEach(function (e) { enviar_(k, token, e[0], e[1]); });
+    var ok = envios.filter(function (e) { return enviar_(k, token, e[0], e[1]); }).length;
+    if (envios.length) console.log('Avisos enviados: ' + ok + ' de ' + envios.length);
   } finally { lock.releaseLock(); }
 }
 
