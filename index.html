@@ -27,6 +27,22 @@ header div{display:flex;gap:4px;align-items:center}
 #gear{width:44px;height:44px;display:grid;place-items:center;border-radius:10px;color:var(--soft)}
 #gear svg{width:24px;height:24px}
 #install{background:var(--accent);color:var(--on);border-radius:10px;padding:0 16px;min-height:44px;font-weight:600}
+#week{width:100%;max-width:620px;margin:14px auto 0;padding-inline:8px;display:flex;align-items:center}
+#days{flex:1;display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.nav{flex:none;width:36px;height:60px;font-size:1.6rem;color:var(--soft)}
+.nav:disabled{opacity:.25;cursor:default}
+.day{min-width:0;height:64px;padding:0;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-variant-numeric:tabular-nums}
+.day small{color:var(--soft);font-size:.8rem;line-height:1.1}
+.day b{font-weight:600;line-height:1.2}
+.day i{width:24px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.day i::before{content:"";display:block;height:100%;width:var(--p);background:var(--accent)}
+.day i.none{visibility:hidden}
+.day[aria-pressed=true]{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.past .check i{border-style:dashed}
+.past .done .check i{border-style:solid}
+.past .done .name{color:var(--ink);text-decoration:none}
+.past .name,.past .check{display:grid;align-content:center}
+.x{flex:none;width:48px;color:var(--soft);font-size:1.4rem}
 main{flex:1;padding-bottom:24px}
 section{margin-top:26px}
 .head{display:flex;justify-content:space-between;align-items:baseline;margin:0 4px 8px}
@@ -83,14 +99,21 @@ dialog .types{margin-top:12px}
 </head>
 <body>
 <header><h1 id="date"></h1><div><button id="install" hidden>Instalar</button><button id="gear" aria-label="Sincronização e avisos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/></svg></button></div></header>
-<main>
+<nav id="week" aria-label="Dias"><button class="nav" id="prev" aria-label="Dias anteriores">‹</button><div id="days"></div><button class="nav" id="next" aria-label="Dias seguintes">›</button></nav>
+<main id="past" class="past" hidden>
+  <section aria-labelledby="hpd"><div class="head"><h2 id="hpd">Todo dia</h2><span class="count" id="cpd"></span></div><ul id="pd"></ul></section>
+  <section aria-labelledby="hpv"><div class="head"><h2 id="hpv">Variáveis concluídas</h2></div><ul id="pv"></ul></section>
+  <p class="empty" id="pe">Nada registrado neste dia.</p>
+  <button class="wide" id="back">Voltar para hoje</button>
+</main>
+<main id="now">
   <section aria-labelledby="hd"><div class="head"><h2 id="hd">Todo dia</h2><span class="count" id="cd"></span></div>
     <ul id="daily"></ul><p class="empty" id="ed">Nenhuma tarefa fixa. As que você criar aqui desmarcam sozinhas a cada novo dia.</p></section>
   <section aria-labelledby="hv"><div class="head"><h2 id="hv">Variáveis</h2><span class="count" id="cv"></span></div>
     <ul id="open"></ul><p class="empty" id="ev"></p>
     <details id="doneBox"><summary id="ds"></summary><ul id="done"></ul><button class="link" id="clear">Apagar concluídas</button></details></section>
 </main>
-<div class="bar"><form id="add" autocomplete="off">
+<div class="bar" id="bar"><form id="add" autocomplete="off">
   <fieldset class="types" aria-label="Tipo da tarefa">
     <label><input type="radio" name="type" value="daily" checked><span>Todo dia</span></label>
     <label><input type="radio" name="type" value="once"><span>Variável</span></label>
@@ -123,10 +146,24 @@ dialog .types{margin-top:12px}
 <script>
 'use strict';
 const KEY = 'minhas-tarefas:v1', $ = id => document.getElementById(id);
-// tarefa: {id, name, type: 'daily'|'once', doneOn: 'AAAA-MM-DD'|null, time: 'HH:MM'|null, created: número}
+// tarefa: {id, name, type: 'daily'|'once', doneOn: 'AAAA-MM-DD'|null, time: 'HH:MM'|null, created: número, log: {'AAAA-MM-DD': true}}
+// Apagar algo que já foi feito vira type 'gone' (com was e gone = dia): some da lista, mas fica no histórico.
 // Uma tarefa "todo dia" só conta como feita se doneOn for hoje: por isso desmarca sozinha.
-const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); };
+const iso = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+const today = () => iso(new Date());
+const asDate = (day, plus = 0) => { const [y, m, d] = day.split('-'); return new Date(+y, m - 1, +d + plus, 12); };
 const isDone = t => t.type === 'daily' ? t.doneOn === today() : !!t.doneOn;
+// --- histórico
+const kind = t => t.type === 'gone' ? t.was : t.type;
+// Tarefas da primeira versão têm created 0, 1, 2...; a data real está no começo do id.
+const born = t => t.since || iso(new Date(t.created > 1e12 ? t.created : parseInt(t.id.slice(0, -5), 36) || Date.now()));
+const dailyDone = (t, day) => t.log?.[day] ?? (t.type === 'daily' && t.doneOn === day);
+const onceDone = (t, day) => kind(t) === 'once' && t.doneOn === day;
+const dailyOn = day => tasks.filter(t => dailyDone(t, day) || (kind(t) === 'daily' && born(t) <= day && !(t.gone <= day)));
+const hasHistory = t => !!t.doneOn || Object.values(t.log || {}).some(Boolean);
+function setLog(t, day, v, fields){ t.log = {...t.log, [day]: v}; fields['log.' + day] = v; }
+// doneOn só guarda o último dia: antes de mudar, passa esse dia para o histórico.
+function keepLast(t, fields){ if (t.type === 'daily' && t.doneOn && t.log?.[t.doneOn] === undefined) setLog(t, t.doneOn, true, fields); }
 function load(){ try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v.map((t, i) => ({time: null, created: i, ...t})) : []; } catch { return []; } }
 let tasks = load(), editing = null, undoTo = null, timer, shownDay;
 
@@ -139,7 +176,7 @@ const syncFail = e => { console.warn(e); if (e?.code === 'permission-denied') to
 function sync(change){
   if (!localStorage.getItem(SYNCED)) return;
   const q = queue(), id = change.put?.id || change.patch?.[0].id || change.del, old = q[id];
-  q[id] = change.patch ? (old?.put ? {put: {...old.put, ...change.patch[1]}} : {patch: {...old?.patch, ...change.patch[1]}}) : change;
+  q[id] = change.patch ? (old?.put ? {put: change.patch[0]} : {patch: {...old?.patch, ...change.patch[1]}}) : change;
   localStorage.setItem(QUEUE, JSON.stringify(q));
   if (live) send(id, q[id]);
 }
@@ -162,14 +199,55 @@ function item(t){
   c.setAttribute('aria-checked', done); c.setAttribute('aria-label', 'Feita: ' + t.name);
   n.textContent = t.name; n.setAttribute('aria-label', 'Editar: ' + t.name + (t.time ? ', aviso às ' + t.time : ''));
   if (t.time) n.append(Object.assign(document.createElement('small'), {textContent: 'Aviso às ' + t.time}));
-  c.onclick = () => { t.doneOn = isDone(t) ? null : today(); save({patch: [t, {doneOn: t.doneOn}]}); document.querySelector(`li[data-id="${t.id}"] .check`)?.focus({preventScroll:true}); };
+  c.onclick = () => {
+    const f = {}, on = !isDone(t); keepLast(t, f); f.doneOn = t.doneOn = on ? today() : null;
+    if (t.type === 'daily') setLog(t, today(), on, f);
+    save({patch: [t, f]}); document.querySelector(`li[data-id="${t.id}"] .check`)?.focus({preventScroll:true}); };
   n.onclick = () => openEdit(t);
   return li;
 }
 function fill(ul, list){ ul.replaceChildren(...list.map(item)); ul.hidden = !list.length; }
+let view = null, page = 0; // dia aberto (null = hoje) e quantas semanas para trás
+const long = day => asDate(day).toLocaleDateString('pt-BR', {weekday:'long', day:'numeric', month:'long'});
+function renderWeek(){
+  const now = today(), cur = view || now, first = tasks.reduce((m, t) => [born(t), t.doneOn, ...Object.keys(t.log || {}).filter(d => t.log[d])].reduce((a, d) => d && d < a ? d : a, m), now);
+  const days = [...Array(7)].map((_, i) => iso(asDate(now, i - 6 - page * 7)));
+  $('days').replaceChildren(...days.map(day => {
+    const l = dailyOn(day), n = l.filter(t => dailyDone(t, day)).length, b = document.createElement('button'), d = asDate(day);
+    b.className = 'day'; b.setAttribute('aria-pressed', day === cur);
+    b.setAttribute('aria-label', long(day) + (l.length ? `, ${n} de ${l.length} feitas` : ''));
+    b.innerHTML = `<small>${day === now ? 'hoje' : d.toLocaleDateString('pt-BR', {weekday:'short'}).slice(0, 3)}</small><b>${d.getDate()}</b><i class="${l.length ? '' : 'none'}" style="--p:${l.length ? n / l.length * 100 : 0}%"></i>`;
+    b.onclick = () => { view = day === today() ? null : day; render(); scrollTo(0, 0); $('days').querySelector('[aria-pressed=true]')?.focus(); };
+    return b;
+  }));
+  $('prev').disabled = days[0] <= first; $('next').disabled = !page;
+}
+$('prev').onclick = () => { page++; renderWeek(); };
+$('next').onclick = () => { page--; renderWeek(); };
+$('back').onclick = () => { view = null; page = 0; render(); };
+function pastItem(t, done){
+  const li = document.createElement('li'); li.className = done ? 'done' : '';
+  li.innerHTML = '<span class="check"><i><svg viewBox="0 0 24 24" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l5 5L19 7"/></svg></i></span><span class="name"></span>';
+  li.firstChild.setAttribute('role', 'img'); li.firstChild.setAttribute('aria-label', done ? 'Feita' : 'Não feita');
+  li.children[1].textContent = t.name;
+  if (t.type === 'gone') {
+    const x = Object.assign(document.createElement('button'), {className: 'x', textContent: '×', onclick: () => remove([t], 'Apagada do histórico')});
+    x.setAttribute('aria-label', 'Apagar do histórico: ' + t.name); li.append(x);
+  }
+  return li;
+}
+function renderPast(){
+  const d = dailyOn(view), v = tasks.filter(t => onceDone(t, view));
+  $('pd').replaceChildren(...d.map(t => pastItem(t, dailyDone(t, view)))); $('pv').replaceChildren(...v.map(t => pastItem(t, true)));
+  $('pd').closest('section').hidden = !d.length; $('pv').closest('section').hidden = !v.length; $('pe').hidden = d.length + v.length > 0;
+  $('cpd').textContent = `${d.filter(t => dailyDone(t, view)).length} de ${d.length}`;
+}
 function render(){
-  shownDay = today();
-  $('date').textContent = new Date().toLocaleDateString('pt-BR', {weekday:'long', day:'numeric', month:'long'});
+  if (shownDay && shownDay !== today() && view === today()) view = null;
+  shownDay = today(); renderWeek();
+  $('past').hidden = !view; $('now').hidden = $('bar').hidden = !!view;
+  if (view) renderPast();
+  $('date').textContent = asDate(view || shownDay).toLocaleDateString('pt-BR', {weekday:'long', day:'numeric', month:'long'});
   const d = tasks.filter(t => t.type === 'daily'), v = tasks.filter(t => t.type === 'once');
   const open = v.filter(t => !isDone(t)), done = v.filter(isDone);
   fill($('daily'), d); fill($('open'), open); fill($('done'), done);
@@ -186,10 +264,18 @@ function toast(msg, prev){
 }
 // Desfazer devolve só o que foi apagado, sem reverter mudanças feitas depois.
 function remove(gone, msg){
-  const ids = gone.map(t => t.id);
-  tasks = tasks.filter(t => !ids.includes(t.id)); save(...ids.map(id => ({del: id}))); toast(msg, gone);
+  const back = gone.map(t => ({...t})), changes = [];
+  gone.forEach(t => {
+    if (t.type !== 'gone' && hasHistory(t)) {
+      const f = {}; keepLast(t, f);
+      // doneOn preenchido e sem time: o agendador não avisa sobre ela.
+      Object.assign(f, {was: t.type === 'once' && t.doneOn ? 'once' : 'daily', type: 'gone', gone: today(), time: null, doneOn: t.doneOn || today()});
+      Object.entries(f).forEach(([k, v]) => k.startsWith('log.') || (t[k] = v)); changes.push({patch: [t, f]});
+    } else { tasks = tasks.filter(x => x.id !== t.id); changes.push({del: t.id}); }
+  });
+  save(...changes); toast(msg, back);
 }
-$('toast').lastElementChild.onclick = () => { const back = undoTo || []; undoTo = null; $('toast').hidden = true; tasks.push(...back); save(...back.map(t => ({put: t}))); };
+$('toast').lastElementChild.onclick = () => { const back = undoTo || []; undoTo = null; $('toast').hidden = true; tasks = tasks.filter(t => !back.some(b => b.id === t.id)).concat(back); save(...back.map(t => ({put: t}))); };
 $('clear').onclick = () => remove(tasks.filter(t => t.type === 'once' && isDone(t)), 'Concluídas apagadas');
 
 $('add').onsubmit = e => {
@@ -209,7 +295,15 @@ function openEdit(t){ editing = t.id; $('etime').value = t.time || ''; $('en').v
 const current = () => tasks.find(t => t.id === editing);
 $('ef').onsubmit = e => {
   e.preventDefault(); const t = current(), name = $('en').value.trim(); if (!name) return $('en').focus();
-  if (t) { const type = e.target.elements.etype.value; if (type !== t.type) { t.doneOn = isDone(t) ? today() : null; t.type = type; } t.name = name; t.time = $('etime').value || null; save({patch: [t, {name, type: t.type, doneOn: t.doneOn, time: t.time}]}); }
+  if (t) {
+    const type = e.target.elements.etype.value, f = {name, time: $('etime').value || null};
+    if (type !== t.type) {
+      const done = isDone(t); keepLast(t, f); f.type = type; f.doneOn = done ? today() : null;
+      if (done) setLog(t, today(), type === 'daily', f);
+      if (type === 'daily') f.since = today();
+    }
+    Object.entries(f).forEach(([k, v]) => k.startsWith('log.') || (t[k] = v)); save({patch: [t, f]});
+  }
   $('edit').close();
 };
 $('cancel').onclick = () => $('edit').close();
