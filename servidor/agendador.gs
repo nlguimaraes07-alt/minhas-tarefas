@@ -7,9 +7,11 @@
  */
 function instalar() {
   acesso_(chave_()); // para já se a chave estiver errada
-  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
-  PropertiesService.getScriptProperties().setProperty('ULTIMA', String(Date.now()));
-  ScriptApp.newTrigger('verificar').timeBased().everyMinutes(5).create();
+  var ligado = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'verificar'; });
+  if (!ligado) { // recriar um acionador que já existe pode fazer ele parar de disparar
+    PropertiesService.getScriptProperties().setProperty('ULTIMA', String(Date.now()));
+    ScriptApp.newTrigger('verificar').timeBased().everyMinutes(5).create();
+  }
   console.log('Tudo certo: agendador ligado.');
 }
 
@@ -37,7 +39,7 @@ function diagnosticar() {
     linhas.push('Resumo: ' + (u.summary || 'desligado') + ' | aparelhos: ' + listar_(k, token, u.path + '/devices').length + ' | tarefas: ' + tarefas.length);
     tarefas.filter(function (t) { return t.time; }).forEach(function (t) {
       var feita = t.type === 'daily' ? t.doneOn >= hoje : !!t.doneOn;
-      linhas.push('- "' + t.name + '" às ' + t.time + (feita ? ' (feita)' : ' (pendente)') + ', criada em ' + f(t.created));
+      linhas.push('- "' + t.name + '" às ' + t.time + (feita ? ' (feita)' : ' (pendente)') + (t.type === 'gone' ? ' (apagada)' : t.type === 'daily' ? ', repete: ' + (t.rule || 'todo dia') : ', data: ' + (t.date || 'sem data')) + ', criada em ' + f(t.created));
     });
   });
   console.log(linhas.join('\n'));
@@ -71,20 +73,35 @@ function avisos_(tarefas, usuario, antes, agora) {
   var de = f(antes, 'yyyy-MM-dd HH:mm'), ate = f(agora, 'yyyy-MM-dd HH:mm');
   // Perto da meia-noite o intervalo pega dois dias: cada aviso é conferido no dia em que foi marcado.
   var dias = [de.slice(0, 10), ate.slice(0, 10)].filter(function (d, i, l) { return l.indexOf(d) === i; }), avisos = [];
+  var aviso = function (t, dia, texto) { return { title: t.name, body: texto, tag: 'tarefa-' + t.id, id: t.id, day: dia }; };
+  tarefas = tarefas.filter(function (t) { return t.type !== 'gone'; }).sort(function (a, b) { return a.created - b.created; });
   dias.forEach(function (dia) {
     var naHora = function (h) { var x = dia + ' ' + h; return !!h && x > de && x <= ate; };
-    var pendentes = tarefas.filter(function (t) { return t.type === 'daily' ? !(t.doneOn >= dia) : !t.doneOn; })
-      .sort(function (a, b) { return a.created - b.created; });
-    pendentes.filter(function (t) { return naHora(t.time); }).forEach(function (t) {
-      avisos.push({ title: t.name, body: 'Ainda não foi feita. Aviso das ' + t.time + '.', tag: 'tarefa-' + t.id });
+    var pendentes = tarefas.filter(function (t) { return t.type === 'daily' ? cai_(t.rule, dia) && !(t.doneOn >= dia) : !t.doneOn && !(t.date > dia); });
+    // Variável com data avisa só naquele dia; sem data, todo dia até concluir.
+    pendentes.filter(function (t) { return naHora(t.time) && (!t.date || t.date === dia); }).forEach(function (t) {
+      avisos.push(aviso(t, dia, 'Ainda não foi feita. Aviso das ' + t.time + '.'));
     });
     if (naHora(usuario.summary) && pendentes.length) {
-      var nomes = pendentes.slice(0, 8).map(function (t) { return '• ' + t.name; });
+      var nomes = pendentes.slice(0, 8).map(function (t) { return '• ' + t.name + (t.date && t.date < dia ? ' (atrasada)' : ''); });
       if (pendentes.length > 8) nomes.push('e mais ' + (pendentes.length - 8));
       avisos.push({ title: pendentes.length === 1 ? 'Falta 1 tarefa' : 'Faltam ' + pendentes.length + ' tarefas', body: nomes.join('\n'), tag: 'resumo' });
     }
   });
+  tarefas.forEach(function (t) { // "Lembrar em 1 hora"
+    if (!t.snooze || t.snooze <= antes || t.snooze > agora) return;
+    var dia = t.snoozeDay || ate.slice(0, 10);
+    if (t.type === 'daily' ? !(t.doneOn >= dia) : !t.doneOn) avisos.push(aviso(t, dia, 'Você pediu para lembrar de novo.'));
+  });
   return avisos;
+}
+
+/** A fixa vale neste dia? rule: vazio = todo dia, '12345' = dias da semana (0 = domingo), 'm5' = dia do mês. */
+function cai_(rule, dia) {
+  if (!rule) return true;
+  var d = new Date(dia + 'T12:00:00Z');
+  if (rule.charAt(0) !== 'm') return rule.indexOf(String(d.getUTCDay())) >= 0;
+  return d.getUTCDate() === Math.min(Number(rule.slice(1)), new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate());
 }
 
 function chave_() {

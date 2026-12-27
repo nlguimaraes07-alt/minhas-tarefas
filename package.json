@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/cloud.js --bundle --minify --format=esm --target=chrome100 --outfile=cloud.js"
+    "build": "esbuild src/cloud.js --bundle --minify --format=esm --target=chrome100 --outfile=cloud.js && esbuild src/sw-cloud.js --bundle --minify --format=iife --global-name=nuvem --target=chrome100 --outfile=sw-cloud.js"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

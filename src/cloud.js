@@ -1,18 +1,11 @@
 // Ligação com o Firebase: login, sincronização e avisos. Gera ../cloud.js com "npm run build".
 import { initializeApp } from 'firebase/app';
+import { config } from './config.js';
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, getDocFromServer, onSnapshot, writeBatch, waitForPendingWrites } from 'firebase/firestore';
 import { getMessaging, getToken, deleteToken, isSupported } from 'firebase/messaging';
 
-// Valores públicos: identificam o projeto, mas não dão acesso aos dados (isso é papel das regras do banco).
-const app = initializeApp({
-  apiKey: 'AIzaSyBQurZ2sMpvOfguZ4JGNc7xo2YRnGbzF-k',
-  authDomain: 'minhas-tarefas-c3497.firebaseapp.com',
-  projectId: 'minhas-tarefas-c3497',
-  storageBucket: 'minhas-tarefas-c3497.firebasestorage.app',
-  messagingSenderId: '33967727737',
-  appId: '1:33967727737:web:8314a89b429d1b604ae0a8'
-});
+const app = initializeApp(config);
 const VAPID = 'BOE7b7zORu4gKWfMMeWeexfh4t9gmRoRgz1wUElE0oQxUtMjaOLlqP-j-SaBy0-9A5HmffN6g67CZmUxbn7E_kY';
 export const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
 export const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });

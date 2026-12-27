@@ -2,8 +2,8 @@
 
 App web instalável (PWA) para tarefas pessoais. Funciona offline. Sem login, guarda tudo só no próprio aparelho; com login do Google, sincroniza entre aparelhos e envia avisos.
 
-- **Todo dia**: tarefas fixas, que desmarcam sozinhas a cada novo dia.
-- **Variáveis**: tarefas avulsas, que ficam até serem concluídas.
+- **Fixas**: repetem todo dia, em certos dias da semana ou num dia do mês, e desmarcam sozinhas.
+- **Variáveis**: tarefas avulsas, com ou sem data, que ficam até serem concluídas.
 
 Toque no quadrado para marcar como feita e no nome para renomear, mudar o tipo ou apagar.
 
@@ -12,6 +12,6 @@ Para instalar no Android: abra no Chrome e toque em **Instalar** (ou menu ⋮ �
 ## Código
 
 - `index.html`, `sw.js`: o app.
-- `src/cloud.js`: ligação com o Firebase. Depois de mudar, rode `npm install && npm run build` para gerar `cloud.js`.
+- `src/`: ligação com o Firebase. Depois de mudar, rode `npm install && npm run build` para gerar `cloud.js` e `sw-cloud.js`.
 - `servidor/firestore.rules`: regras do banco (colar no console do Firebase, com o seu e-mail).
 - `servidor/agendador.gs`: envia os avisos (colar no Google Apps Script). A chave da conta de serviço nunca entra no repositório.

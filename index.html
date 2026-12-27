@@ -16,7 +16,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,Roboto,sans-serif;min-height:100dvh;display:flex;flex-direction:column}
-button,input{font:inherit;color:inherit}
+button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 header,main,.bar{width:100%;max-width:620px;margin:0 auto;padding-inline:16px}
@@ -64,7 +64,7 @@ li+li{border-top:1px solid var(--line)}
 summary{min-height:44px;display:flex;align-items:center;padding:0 4px;color:var(--soft);cursor:pointer}
 summary::before{content:"›";margin-right:8px;font-size:1.3em;transition:transform .15s}
 details[open] summary::before{transform:rotate(90deg)}
-#doneBox{margin-top:10px}
+#doneBox,#restBox{margin-top:10px}
 .link{color:var(--soft);min-height:44px;padding:0 4px;text-decoration:underline}
 .bar{position:sticky;bottom:0;max-width:none;background:var(--card);border-top:1px solid var(--line);padding-block:12px calc(12px + env(safe-area-inset-bottom))}
 .bar form{max-width:588px;margin:auto}
@@ -72,7 +72,6 @@ details[open] summary::before{transform:rotate(90deg)}
 .types label{position:relative;flex:1}
 .types input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0}
 .types span{display:grid;place-items:center;min-height:44px;border:1.5px solid var(--line);border-radius:10px;color:var(--soft)}
-.types .set span{border-color:var(--accent);color:var(--accent);font-weight:600}
 .types input:checked+span{border-color:var(--accent);color:var(--accent);font-weight:600}
 .types input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
 .row{display:flex;gap:8px}
@@ -81,15 +80,26 @@ details[open] summary::before{transform:rotate(90deg)}
 dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);width:min(440px,calc(100vw - 32px));padding:20px}
 dialog::backdrop{background:#0008}
 .field{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;min-height:48px}
-.field>span:first-child{flex:1}
+.field>span:first-child{flex:1;white-space:nowrap}
+.field input{min-width:0}
 .time{height:48px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px}
 .field button,.wide{min-height:48px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);font-weight:600}
 .wide{width:100%;margin-top:14px}
 .hint{color:var(--soft);font-size:.95rem;margin:6px 0 0}
+select.time{flex:1.4;min-width:0}
+.wd{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}
+.wd label{position:relative}
+.wd input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0}
+.wd span{display:grid;place-items:center;height:44px;border:1.5px solid var(--line);border-radius:10px;color:var(--soft);font-size:.9rem}
+.wd input:checked+span{border-color:var(--accent);background:var(--accent);color:var(--on);font-weight:600}
+.wd input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
+#mday{width:84px}
+.name small.late{color:var(--danger);font-weight:600}
+#more{flex:1;min-height:44px;border:1.5px solid var(--line);border-radius:10px;color:var(--soft)}
 #msg{color:var(--danger)}
 dialog h2{margin-bottom:14px;font-size:1.2rem}
 dialog .types{margin-top:12px}
-.actions{display:flex;gap:4px;margin-top:18px;align-items:center}
+.actions{display:flex;justify-content:flex-end;gap:4px;margin-top:18px;align-items:center}
 .actions button{min-height:48px;padding:0 14px;border-radius:10px}
 .del{color:var(--danger);margin-right:auto;font-weight:600}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(150px + env(safe-area-inset-bottom));max-width:440px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 8px 6px 16px;display:flex;align-items:center;justify-content:space-between;min-height:52px;z-index:2}
@@ -101,32 +111,39 @@ dialog .types{margin-top:12px}
 <header><h1 id="date"></h1><div><button id="install" hidden>Instalar</button><button id="gear" aria-label="Sincronização e avisos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/></svg></button></div></header>
 <nav id="week" aria-label="Dias"><button class="nav" id="prev" aria-label="Dias anteriores">‹</button><div id="days"></div><button class="nav" id="next" aria-label="Dias seguintes">›</button></nav>
 <main id="past" class="past" hidden>
-  <section aria-labelledby="hpd"><div class="head"><h2 id="hpd">Todo dia</h2><span class="count" id="cpd"></span></div><ul id="pd"></ul></section>
+  <section aria-labelledby="hpd"><div class="head"><h2 id="hpd">Fixas</h2><span class="count" id="cpd"></span></div><ul id="pd"></ul></section>
   <section aria-labelledby="hpv"><div class="head"><h2 id="hpv">Variáveis concluídas</h2></div><ul id="pv"></ul></section>
   <p class="empty" id="pe">Nada registrado neste dia.</p>
   <button class="wide" id="back">Voltar para hoje</button>
 </main>
 <main id="now">
-  <section aria-labelledby="hd"><div class="head"><h2 id="hd">Todo dia</h2><span class="count" id="cd"></span></div>
-    <ul id="daily"></ul><p class="empty" id="ed">Nenhuma tarefa fixa. As que você criar aqui desmarcam sozinhas a cada novo dia.</p></section>
+  <section aria-labelledby="hd"><div class="head"><h2 id="hd">Fixas</h2><span class="count" id="cd"></span></div>
+    <ul id="daily"></ul><p class="empty" id="ed"></p>
+    <details id="restBox"><summary id="rs"></summary><ul id="rest"></ul></details></section>
   <section aria-labelledby="hv"><div class="head"><h2 id="hv">Variáveis</h2><span class="count" id="cv"></span></div>
     <ul id="open"></ul><p class="empty" id="ev"></p>
     <details id="doneBox"><summary id="ds"></summary><ul id="done"></ul><button class="link" id="clear">Apagar concluídas</button></details></section>
 </main>
 <div class="bar" id="bar"><form id="add" autocomplete="off">
   <fieldset class="types" aria-label="Tipo da tarefa">
-    <label><input type="radio" name="type" value="daily" checked><span>Todo dia</span></label>
+    <label><input type="radio" name="type" value="daily" checked><span>Fixa</span></label>
     <label><input type="radio" name="type" value="once"><span>Variável</span></label>
-    <label id="nl"><input type="time" id="nt" aria-label="Horário do aviso (opcional)"><span>Horário</span></label></fieldset>
+    <button type="button" id="more">Quando…</button></fieldset>
   <div class="row"><input class="text" id="new" aria-label="Nova tarefa" placeholder="Nova tarefa" maxlength="200" enterkeyhint="done"><button class="primary">Criar</button></div>
 </form></div>
-<dialog id="edit" aria-labelledby="et"><form id="ef" autocomplete="off">
+<dialog id="edit" aria-labelledby="et"><form id="ef" autocomplete="off" novalidate>
   <h2 id="et">Editar tarefa</h2>
   <input class="text" id="en" aria-label="Nome da tarefa" maxlength="200" enterkeyhint="done">
   <fieldset class="types" aria-label="Tipo da tarefa">
-    <label><input type="radio" name="etype" value="daily"><span>Todo dia</span></label>
+    <label><input type="radio" name="etype" value="daily"><span>Fixa</span></label>
     <label><input type="radio" name="etype" value="once"><span>Variável</span></label></fieldset>
+  <div id="fixed"><div class="field"><span id="rl">Repetir</span><select class="time" id="rep" aria-labelledby="rl">
+      <option value="">Todo dia</option><option value="12345">Segunda a sexta</option><option value="123456">Segunda a sábado</option><option value="w">Escolher dias</option><option value="m">Dia do mês</option></select></div>
+    <div class="wd" id="wd" role="group" aria-label="Dias da semana"></div>
+    <div class="field" id="mf"><span id="ml">Todo mês no dia</span><input class="time" type="number" inputmode="numeric" min="1" max="31" id="mday" aria-labelledby="ml"></div></div>
+  <div class="field" id="loose"><span id="dl">Data</span><input class="time" type="date" id="edate" aria-labelledby="dl"><button type="button" id="nodate">Sem data</button></div>
   <div class="field"><span id="tl">Avisar às</span><input class="time" type="time" id="etime" aria-labelledby="tl"><button type="button" id="notime">Sem aviso</button></div>
+  <p class="hint" id="eh"></p>
   <div class="actions"><button type="button" class="del" id="del">Apagar</button><button type="button" id="cancel">Cancelar</button><button class="primary">Salvar</button></div>
 </form></dialog>
 <dialog id="conf" aria-labelledby="ct">
@@ -147,6 +164,9 @@ dialog .types{margin-top:12px}
 'use strict';
 const KEY = 'minhas-tarefas:v1', $ = id => document.getElementById(id);
 // tarefa: {id, name, type: 'daily'|'once', doneOn: 'AAAA-MM-DD'|null, time: 'HH:MM'|null, created: número, log: {'AAAA-MM-DD': true}}
+// Fixas: rule = '' (todo dia), '12345' (dias da semana, 0 = domingo) ou 'm5' (dia do mês); plan = {dia: rule} guarda
+// desde quando cada regra vale, para o histórico não mudar. Variáveis: date = 'AAAA-MM-DD'|null.
+// snooze/snoozeDay: "Lembrar em 1 hora", gravado pelo aviso.
 // Apagar algo que já foi feito vira type 'gone' (com was e gone = dia): some da lista, mas fica no histórico.
 // Uma tarefa "todo dia" só conta como feita se doneOn for hoje: por isso desmarca sozinha.
 const iso = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
@@ -159,7 +179,23 @@ const kind = t => t.type === 'gone' ? t.was : t.type;
 const born = t => t.since || iso(new Date(t.created > 1e12 ? t.created : parseInt(t.id.slice(0, -5), 36) || Date.now()));
 const dailyDone = (t, day) => t.log?.[day] ?? (t.type === 'daily' && t.doneOn === day);
 const onceDone = (t, day) => kind(t) === 'once' && t.doneOn === day;
-const dailyOn = day => tasks.filter(t => dailyDone(t, day) || (kind(t) === 'daily' && born(t) <= day && !(t.gone <= day)));
+function matches(rule, day){
+  if (!rule) return true;
+  const d = asDate(day); if (rule[0] !== 'm') return rule.includes(d.getDay());
+  return d.getDate() === Math.min(+rule.slice(1), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()); // dia 31 cai no último do mês
+}
+function ruleAt(t, day){ const k = Object.keys(t.plan || {}).filter(d => d <= day).sort().pop(); return k ? t.plan[k] : t.plan ? '' : t.rule || ''; }
+const dailyOn = day => tasks.filter(t => dailyDone(t, day) || (kind(t) === 'daily' && born(t) <= day && !(t.gone <= day) && matches(ruleAt(t, day), day)));
+const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], ORDER = [1, 2, 3, 4, 5, 6, 0];
+const ruleText = u => !u ? '' : u[0] === 'm' ? 'todo dia ' + u.slice(1) : u === '12345' ? 'seg a sex' : u === '123456' ? 'seg a sáb' : ORDER.filter(d => u.includes(d)).map(d => WD[d]).join(', ');
+const late = t => t.type === 'once' && t.date && !t.doneOn && t.date < today();
+function info(t){
+  const p = [];
+  if (t.type === 'daily') p.push(ruleText(t.rule));
+  else if (t.date) { const d = asDate(t.date); p.push(late(t) ? 'atrasada, era ' + d.toLocaleDateString('pt-BR', {day:'numeric', month:'short'}) : t.date === today() ? 'hoje' : t.date === iso(asDate(today(), 1)) ? 'amanhã' : d.toLocaleDateString('pt-BR', {weekday:'short', day:'numeric', month:'short'})); }
+  if (t.time) p.push('aviso às ' + t.time);
+  const x = p.filter(Boolean).join(' · '); return x && x[0].toUpperCase() + x.slice(1);
+}
 const hasHistory = t => !!t.doneOn || Object.values(t.log || {}).some(Boolean);
 function setLog(t, day, v, fields){ t.log = {...t.log, [day]: v}; fields['log.' + day] = v; }
 // doneOn só guarda o último dia: antes de mudar, passa esse dia para o histórico.
@@ -195,10 +231,10 @@ function item(t){
   const li = document.createElement('li'), done = isDone(t);
   li.className = done ? 'done' : ''; li.dataset.id = t.id;
   li.innerHTML = '<button class="check" role="checkbox"><i><svg viewBox="0 0 24 24" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l5 5L19 7"/></svg></i></button><button class="name"></button>';
-  const [c, n] = li.children;
+  const [c, n] = li.children, sub = info(t);
   c.setAttribute('aria-checked', done); c.setAttribute('aria-label', 'Feita: ' + t.name);
-  n.textContent = t.name; n.setAttribute('aria-label', 'Editar: ' + t.name + (t.time ? ', aviso às ' + t.time : ''));
-  if (t.time) n.append(Object.assign(document.createElement('small'), {textContent: 'Aviso às ' + t.time}));
+  n.textContent = t.name; n.setAttribute('aria-label', 'Editar: ' + t.name + (sub ? ', ' + sub : ''));
+  if (sub) n.append(Object.assign(document.createElement('small'), {textContent: sub, className: late(t) ? 'late' : ''}));
   c.onclick = () => {
     const f = {}, on = !isDone(t); keepLast(t, f); f.doneOn = t.doneOn = on ? today() : null;
     if (t.type === 'daily') setLog(t, today(), on, f);
@@ -248,9 +284,13 @@ function render(){
   $('past').hidden = !view; $('now').hidden = $('bar').hidden = !!view;
   if (view) renderPast();
   $('date').textContent = asDate(view || shownDay).toLocaleDateString('pt-BR', {weekday:'long', day:'numeric', month:'long'});
-  const d = tasks.filter(t => t.type === 'daily'), v = tasks.filter(t => t.type === 'once');
-  const open = v.filter(t => !isDone(t)), done = v.filter(isDone);
-  fill($('daily'), d); fill($('open'), open); fill($('done'), done);
+  const all = tasks.filter(t => t.type === 'daily'), d = all.filter(t => isDone(t) || matches(t.rule, shownDay)), rest = all.filter(t => !d.includes(t)), v = tasks.filter(t => t.type === 'once');
+  // vencidas e de hoje primeiro, depois as sem data, depois as futuras
+  const rank = t => !t.date ? 1 : t.date <= shownDay ? 0 : 2;
+  const open = v.filter(t => !isDone(t)).sort((a, b) => rank(a) - rank(b) || (a.date || '').localeCompare(b.date || '') || a.created - b.created), done = v.filter(isDone);
+  fill($('daily'), d); fill($('rest'), rest); $('restBox').hidden = !rest.length; $('rs').textContent = `Fixas de outros dias (${rest.length})`;
+  $('ed').textContent = rest.length ? 'Nenhuma tarefa fixa para hoje.' : 'Nenhuma tarefa fixa. As que você criar aqui desmarcam sozinhas a cada novo dia.';
+  fill($('open'), open); fill($('done'), done);
   $('ed').hidden = d.length > 0; $('ev').hidden = open.length > 0;
   $('ev').textContent = done.length ? 'Nenhuma tarefa pendente.' : 'Nenhuma tarefa avulsa. As que você criar aqui ficam até você concluir.';
   $('cd').textContent = d.length ? `${d.filter(isDone).length} de ${d.length}` : '';
@@ -269,7 +309,7 @@ function remove(gone, msg){
     if (t.type !== 'gone' && hasHistory(t)) {
       const f = {}; keepLast(t, f);
       // doneOn preenchido e sem time: o agendador não avisa sobre ela.
-      Object.assign(f, {was: t.type === 'once' && t.doneOn ? 'once' : 'daily', type: 'gone', gone: today(), time: null, doneOn: t.doneOn || today()});
+      Object.assign(f, {was: t.type === 'once' && t.doneOn ? 'once' : 'daily', type: 'gone', gone: today(), time: null, snooze: null, doneOn: t.doneOn || today()});
       Object.entries(f).forEach(([k, v]) => k.startsWith('log.') || (t[k] = v)); changes.push({patch: [t, f]});
     } else { tasks = tasks.filter(x => x.id !== t.id); changes.push({del: t.id}); }
   });
@@ -278,31 +318,60 @@ function remove(gone, msg){
 $('toast').lastElementChild.onclick = () => { const back = undoTo || []; undoTo = null; $('toast').hidden = true; tasks = tasks.filter(t => !back.some(b => b.id === t.id)).concat(back); save(...back.map(t => ({put: t}))); };
 $('clear').onclick = () => remove(tasks.filter(t => t.type === 'once' && isDone(t)), 'Concluídas apagadas');
 
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7).padEnd(5, '0');
+function create(f){
+  const t = {id: newId(), doneOn: null, time: null, created: Date.now(), ...f};
+  if (t.type === 'daily') t.plan = {[today()]: t.rule || ''};
+  tasks.push(t); $('new').value = ''; save({put: t});
+  document.querySelector(`li[data-id="${t.id}"]`)?.scrollIntoView({block:'center'});
+  if (t.time && !localStorage.getItem(PUSH)) toast('Para receber avisos, ative no sino.');
+  navigator.storage?.persist?.(); // pede ao navegador para não descartar os dados
+}
 $('add').onsubmit = e => {
   e.preventDefault(); const name = $('new').value.trim(); if (!name) return $('new').focus();
-  const type = e.target.elements.type.value, id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  const t = {id, name, type, doneOn: null, time: $('nt').value || null, created: Date.now()};
-  tasks.push(t); $('new').value = $('nt').value = ''; showTime(); save({put: t});
-  if (t.time && !localStorage.getItem(PUSH)) toast('Para receber avisos, ative no sino.');
-  document.querySelector(`li[data-id="${id}"]`).scrollIntoView({block:'center'});
-  navigator.storage?.persist?.(); // pede ao navegador para não descartar os dados
+  create({name, type: e.target.elements.type.value});
 };
-const showTime = () => { const v = $('nt').value; $('nt').nextElementSibling.textContent = v || 'Horário'; $('nl').classList.toggle('set', !!v); };
-$('nt').oninput = showTime;
-$('nt').onclick = () => { try { $('nt').showPicker(); } catch {} };
-$('notime').onclick = () => $('etime').value = '';
-function openEdit(t){ editing = t.id; $('etime').value = t.time || ''; $('en').value = t.name; $('ef').elements.etype.value = t.type; $('edit').showModal(); }
+$('more').onclick = () => openEdit({name: $('new').value.trim(), type: $('add').elements.type.value});
+$('wd').innerHTML = ORDER.map(d => `<label><input type="checkbox" value="${d}"><span>${WD[d]}</span></label>`).join('');
+$('notime').onclick = () => { $('etime').value = ''; showWhen(); };
+$('nodate').onclick = () => { $('edate').value = ''; showWhen(); };
+function showWhen(){
+  const daily = $('ef').elements.etype.value === 'daily', r = $('rep').value;
+  $('fixed').hidden = !daily; $('loose').hidden = daily; $('wd').hidden = r !== 'w'; $('mf').hidden = r !== 'm';
+  $('eh').textContent = !daily && $('etime').value && !$('edate').value ? 'Sem data, avisa todo dia nesse horário até você concluir.' : '';
+}
+$('ef').oninput = showWhen;
+function openEdit(t){
+  editing = t.id || null; const u = t.rule || '', preset = [...$('rep').options].some(o => o.value === u);
+  $('et').textContent = editing ? 'Editar tarefa' : 'Nova tarefa'; $('del').hidden = !editing;
+  $('en').value = t.name; $('ef').elements.etype.value = t.type; $('etime').value = t.time || ''; $('edate').value = t.date || '';
+  $('rep').value = preset ? u : u[0] === 'm' ? 'm' : 'w'; $('mday').value = u[0] === 'm' ? u.slice(1) : '';
+  $('wd').querySelectorAll('input').forEach(i => i.checked = u[0] !== 'm' && u.includes(i.value));
+  showWhen(); $('edit').showModal();
+}
+// null = falta escolher os dias
+function readRule(){
+  const v = $('rep').value;
+  if (v === 'w') { const d = [...$('wd').querySelectorAll('input:checked')].map(i => i.value).sort().join(''); return d.length === 7 ? '' : d || null; }
+  if (v === 'm') { const n = +$('mday').value; return n >= 1 && n <= 31 ? 'm' + n : null; }
+  return v;
+}
 const current = () => tasks.find(t => t.id === editing);
 $('ef').onsubmit = e => {
   e.preventDefault(); const t = current(), name = $('en').value.trim(); if (!name) return $('en').focus();
-  if (t) {
-    const type = e.target.elements.etype.value, f = {name, time: $('etime').value || null};
+  const type = e.target.elements.etype.value, daily = type === 'daily', rule = daily ? readRule() : '';
+  if (rule === null) { $('eh').textContent = 'Escolha pelo menos um dia.'; return; }
+  const f = {name, type, time: $('etime').value || null, date: daily ? null : $('edate').value || null, rule};
+  if (!editing) create(f);
+  else if (t) {
     if (type !== t.type) {
-      const done = isDone(t); keepLast(t, f); f.type = type; f.doneOn = done ? today() : null;
-      if (done) setLog(t, today(), type === 'daily', f);
-      if (type === 'daily') f.since = today();
+      const done = isDone(t); keepLast(t, f); f.doneOn = done ? today() : null;
+      if (done) setLog(t, today(), daily, f);
+      if (daily) f.since = today();
     }
-    Object.entries(f).forEach(([k, v]) => k.startsWith('log.') || (t[k] = v)); save({patch: [t, f]});
+    if (daily && (type !== t.type || rule !== (t.rule || ''))) { t.plan = {...t.plan, [today()]: rule}; f['plan.' + today()] = rule; }
+    if (f.time !== t.time || f.date !== (t.date || null)) f.snooze = null;
+    Object.entries(f).forEach(([k, v]) => k.includes('.') || (t[k] = v)); save({patch: [t, f]});
   }
   $('edit').close();
 };
