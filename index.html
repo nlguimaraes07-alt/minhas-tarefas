@@ -98,6 +98,12 @@ select.time{flex:1.4;min-width:0}
 #mday{width:84px}
 .name small.late{color:var(--danger);font-weight:600}
 #more{flex:1;min-height:44px;border:1.5px solid var(--line);border-radius:10px;color:var(--soft)}
+li.crit{position:relative}
+.crit .name{padding-right:52px}
+.bang{position:absolute;right:14px;top:50%;translate:0 -50%;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--danger);color:var(--card);font-weight:800;font-size:1.1rem;line-height:1;pointer-events:none}
+.done .bang{background:none;color:var(--soft)}
+.crit .x{order:1}
+.crit:has(.x) .bang{right:58px}
 li.crit{box-shadow:inset 4px 0 var(--danger)}
 #crit h2{color:var(--danger)}
 .group summary{color:var(--ink);font-weight:700;font-size:1.05rem}
@@ -293,6 +299,7 @@ function save(...changes){
   catch { toast('Não foi possível salvar neste aparelho.'); }
   render();
 }
+const bang = () => { const b = Object.assign(document.createElement('span'), {className: 'bang', textContent: '!'}); b.setAttribute('role', 'img'); b.setAttribute('aria-label', 'Crítico'); return b; };
 function item(t){
   const li = document.createElement('li'), done = isDone(t);
   li.className = (done ? 'done' : '') + (t.crit ? ' crit' : ''); li.dataset.id = t.id;
@@ -300,6 +307,7 @@ function item(t){
   const [c, n] = li.children, sub = info(t);
   c.setAttribute('aria-checked', done); c.setAttribute('aria-label', 'Feita: ' + t.name);
   n.textContent = t.name; n.setAttribute('aria-label', 'Editar: ' + t.name + (t.crit ? ', crítico' : '') + (sub ? ', ' + sub : ''));
+  if (t.crit) li.append(bang());
   if (sub) n.append(Object.assign(document.createElement('small'), {textContent: sub, className: late(t) ? 'late' : ''}));
   c.onclick = () => {
     const f = {}, on = !isDone(t); keepLast(t, f); f.doneOn = t.doneOn = on ? today() : null;
@@ -334,6 +342,7 @@ function pastItem(t, done){
   li.innerHTML = '<span class="check"><i><svg viewBox="0 0 24 24" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l5 5L19 7"/></svg></i></span><span class="name"></span>';
   li.firstChild.setAttribute('role', 'img'); li.firstChild.setAttribute('aria-label', done ? 'Feita' : 'Não feita');
   li.children[1].textContent = t.name;
+  if (t.crit) li.append(bang());
   if (t.type === 'gone') {
     const x = Object.assign(document.createElement('button'), {className: 'x', textContent: '×', onclick: () => remove([t], 'Apagada do histórico')});
     x.setAttribute('aria-label', 'Apagar do histórico: ' + t.name); li.append(x);
