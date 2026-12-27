@@ -151,9 +151,15 @@ body.lousa{background:var(--board) radial-gradient(var(--dot) 1.2px,transparent 
 .sw input:focus-visible+span{outline:3px solid var(--accent);outline-offset:4px}
 #bn{width:100%}
 @media(min-width:900px){
-  body.lousa header,body.lousa main,body.lousa .tabs{max-width:1280px}
-  #boards{grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px}
-  .board{padding:0 12px 12px}
+  body.lousa header,body.lousa main,body.lousa .tabs{max-width:none;padding-inline:24px}
+  body.lousa .tabs button{flex:0 1 150px}
+  #critical{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
+  #critical li{border:0}
+  #boards{display:block;position:relative;overflow:auto hidden;margin-top:22px}
+  .board{position:absolute;width:330px;padding:0 12px 12px;user-select:none}
+  .board>button{cursor:grab;touch-action:none}
+  .board.drag{z-index:2;box-shadow:0 14px 28px -8px #0008}
+  .board.drag>button{cursor:grabbing}
   .board>button{min-height:52px;flex-direction:row;align-items:center;gap:10px;padding:10px 2px}
   .board .bang{position:static;translate:none}
   .board.crit b{padding-right:0}
@@ -206,7 +212,7 @@ dialog .types{margin-top:12px}
   <div id="boards"></div>
   <p class="empty" id="ee" style="margin-top:14px">A lousa está vazia. Crie um quadro para cada assunto e coloque as atividades nele.</p>
   <div class="new2"><button class="dash" id="addT">+ Atividade</button><button class="dash" id="addB">+ Novo quadro</button></div>
-  <div id="more"><button class="link" id="off"></button>
+  <div id="more"><button class="link" id="off"></button> <button class="link" id="tidy" hidden>Arrumar quadros</button>
     <details id="restBox"><summary id="rs"></summary><ul id="rest"></ul></details>
     <details id="doneBox"><summary id="ds"></summary><ul id="done"></ul><button class="link" id="clear">Apagar concluídas</button></details></div>
 </main>
@@ -291,6 +297,9 @@ let offs = readMap(OFF);
 // Quadros: {nome: cor}; null = apagado. As tarefas apontam para o quadro pelo nome, em t.group.
 const BOARDS = 'minhas-tarefas:quadros', BOARDSQ = 'minhas-tarefas:quadros-fila';
 let boards = readMap(BOARDS);
+// Lugar de cada quadro na lousa do computador: {nome: 'x,y'}
+const POS = 'minhas-tarefas:lugares', POSQ = 'minhas-tarefas:lugares-fila';
+let pos = readMap(POS);
 const queueMap = (k, change) => localStorage.setItem(k, JSON.stringify({...readMap(k), ...change}));
 function setOff(day, v){
   offs = {...offs, [day]: v}; localStorage.setItem(OFF, JSON.stringify(offs)); queueMap(OFFQ, {[day]: v}); sendMaps(); render();
@@ -298,8 +307,11 @@ function setOff(day, v){
 function setBoards(change){
   boards = {...boards, ...change}; localStorage.setItem(BOARDS, JSON.stringify(boards)); queueMap(BOARDSQ, change); sendMaps();
 }
+function setPos(change){
+  pos = {...pos, ...change}; localStorage.setItem(POS, JSON.stringify(pos)); queueMap(POSQ, change); sendMaps();
+}
 function sendMaps(){
-  if (live) for (const [field, k] of [['off', OFFQ], ['boards', BOARDSQ]]) {
+  if (live) for (const [field, k] of [['off', OFFQ], ['boards', BOARDSQ], ['pos', POSQ]]) {
     const sent = readMap(k); if (!Object.keys(sent).length) continue;
     cloud.saveSettings({[field]: sent}).then(() => {
       const q = readMap(k); Object.keys(sent).forEach(d => { if (q[d] === sent[d]) delete q[d]; }); localStorage.setItem(k, JSON.stringify(q));
@@ -457,7 +469,7 @@ function boardCard(g){
   b.setAttribute('aria-label', `Abrir quadro ${name}, ${tally(l)}${hot ? ', com crítico pendente' : ''}`);
   if (hot) { const x = bang(); x.setAttribute('aria-hidden', true); b.append(x); }
   b.onclick = () => openBoard(g); e.append(b);
-  if (wide.matches) { const ul = document.createElement('ul'); ul.className = 'postits'; ul.append(...l.map(t => item(t)), dash('+ Atividade', g)); e.append(ul); }
+  if (wide.matches) { movable(e, b, g); const ul = document.createElement('ul'); ul.className = 'postits'; ul.append(...l.map(t => item(t)), dash('+ Atividade', g)); e.append(ul); }
   else {
     const m = document.createElement('span'); m.className = 'mini'; m.setAttribute('aria-hidden', true);
     [...l].sort((a, b) => isDone(b) - isDone(a)).slice(0, 12).forEach(t => m.append(Object.assign(document.createElement('i'), {className: isDone(t) ? 'd' : future(t) ? 'f' : ''})));
@@ -466,11 +478,73 @@ function boardCard(g){
   }
   return e;
 }
+// --- lousa livre (computador): os quadros ficam onde foram soltos e nunca se cobrem
+const STEP = 22, WIDTH = 330, posKey = g => g || '(sem quadro)'; // o banco não aceita chave vazia
+let drag = null;
+function arrange(){
+  const box = $('boards'); if (!wide.matches) { box.style.height = ''; return; }
+  const put = [], room = Math.max(box.clientWidth, WIDTH);
+  const hit = (x, y, h) => put.find(p => x < p.x + WIDTH + STEP && p.x < x + WIDTH + STEP && y < p.y + p.h + STEP && p.y < y + h + STEP);
+  const down = (x, y, h) => { for (let p; p = hit(x, y, h);) y = Math.ceil((p.y + p.h + STEP) / STEP) * STEP; return y; };
+  const place = (e, x, y, h) => { put.push({x, y, h}); e.style.left = x + 'px'; e.style.top = y + 'px'; };
+  const all = [...box.children].map(e => ({e, h: e.offsetHeight, at: pos[posKey(e.dataset.name)]?.split(',').map(Number)}));
+  // quem tem lugar primeiro, de cima para baixo; se outro cresceu por cima, desce
+  all.filter(b => b.at).sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]).forEach(b => place(b.e, b.at[0], down(...b.at, b.h), b.h));
+  // os sem lugar vão para o vão livre mais alto
+  all.filter(b => !b.at).forEach(b => {
+    let best; for (let x = 0; x + WIDTH <= room; x += WIDTH + STEP) { const y = down(x, 0, b.h); if (!best || y < best[1]) best = [x, y]; }
+    place(b.e, ...best, b.h);
+  });
+  box.style.height = Math.max(0, ...put.map(p => p.y + p.h)) + 16 + 'px';
+}
+addEventListener('resize', () => { if (!drag && !$('now').hidden) arrange(); });
+const spots = () => Object.fromEntries([...$('boards').children].map(e => [posKey(e.dataset.name), `${e.offsetLeft},${e.offsetTop}`]));
+function drop(g, x, y){ // fixa também os que ainda não tinham lugar, para nada pular
+  const now = spots(); Object.keys(now).forEach(k => { if (pos[k]) delete now[k]; });
+  setPos({...now, [posKey(g)]: `${Math.max(0, Math.round(x / STEP) * STEP)},${Math.max(0, Math.round(y / STEP) * STEP)}`}); render();
+}
+function movable(e, b, g){
+  b.title = 'Arraste para mudar de lugar ou clique para abrir';
+  b.onpointerdown = ev => {
+    if (ev.button || drag) return;
+    const box = $('boards'), x0 = ev.clientX, y0 = ev.clientY + scrollY, left = e.offsetLeft, top = e.offsetTop, max = Math.max(box.scrollWidth, WIDTH) - WIDTH;
+    let last = ev, moved = false, x = left, y = top;
+    const step = () => {
+      if (!drag) return;
+      if (moved) {
+        if (last.clientY > innerHeight - 50) scrollBy(0, 10); else if (last.clientY < 50) scrollBy(0, -10);
+        x = Math.min(max, Math.max(0, left + last.clientX - x0)); y = Math.max(0, top + last.clientY + scrollY - y0);
+        e.style.left = x + 'px'; e.style.top = y + 'px';
+        box.style.height = Math.max(parseFloat(box.style.height), y + e.offsetHeight + 60) + 'px';
+      }
+      requestAnimationFrame(step);
+    };
+    const move = m => { last = m; if (!moved && Math.hypot(m.clientX - x0, m.clientY + scrollY - y0) > 5) { moved = true; e.classList.add('drag'); } };
+    const end = f => {
+      b.removeEventListener('pointermove', move); b.onpointerup = b.onpointercancel = null; drag = null;
+      if (!moved) return;
+      if (f.type === 'pointercancel') return render();
+      x = Math.min(max, Math.max(0, left + f.clientX - x0)); y = Math.max(0, top + f.clientY + scrollY - y0);
+      b.onclick = null; e.style.left = left + 'px'; e.style.top = top + 'px'; drop(g, x, y);
+    };
+    drag = e; b.setPointerCapture(ev.pointerId); b.addEventListener('pointermove', move); b.onpointerup = b.onpointercancel = end; requestAnimationFrame(step);
+  };
+  b.onkeydown = k => {
+    const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[k.key]; if (!d) return;
+    k.preventDefault(); drop(g, e.offsetLeft + d[0] * STEP, e.offsetTop + d[1] * STEP);
+    [...$('boards').children].find(c => c.dataset.name === g)?.firstChild.focus();
+  };
+}
+$('tidy').onclick = () => {
+  const old = {...pos}; setPos(Object.fromEntries(Object.keys(pos).map(k => [k, null]))); render();
+  toast('Quadros arrumados', () => { setPos(old); render(); });
+};
 function openBoard(g){ board = g; history.pushState({board: true}, ''); render(); scrollTo(0, 0); }
 // O botão voltar do Android também fecha o quadro.
 addEventListener('popstate', () => { if (board !== null) { board = null; render(); } });
 $('up').onclick = () => history.back();
 function render(){
+  if (drag) return; // redesenha ao soltar
   shownDay = today();
   if (board && !groupNames().includes(board)) board = null; // apagado ou renomeado em outro aparelho
   if (tab !== 'tasks') board = null;
@@ -497,7 +571,8 @@ function render(){
   const loose = live_.some(t => !t.group && !(t.type === 'once' && !inToday(t)));
   $('sub').textContent = (off ? 'Folga: fixas em pausa. ' : '') + (all.some(t => !future(t)) ? tally(all) + ' feitas' : off ? '' : tasks.length ? 'Nada para hoje' : '');
   $('crit').hidden = !top.length; fill($('critical'), top, true);
-  $('boards').replaceChildren(...names.map(boardCard), ...(loose ? [boardCard('')] : []));
+  $('boards').replaceChildren(...names.map(boardCard), ...(loose ? [boardCard('')] : [])); arrange();
+  $('tidy').hidden = !wide.matches || !Object.values(pos).some(Boolean);
   $('ee').hidden = names.length > 0 || loose;
   fill($('rest'), rest, true); $('restBox').hidden = !rest.length; $('rs').textContent = `${restName} (${rest.length})`;
   $('off').textContent = off ? 'Cancelar folga' : 'Hoje é folga'; $('off').hidden = !off && !live_.some(t => t.type === 'daily');
@@ -522,15 +597,16 @@ $('bf').onsubmit = e => {
   e.preventDefault(); const name = $('bn').value.trim(), color = e.target.elements.color.value; if (!name) return $('bn').focus();
   if (groupNames().some(g => g !== bOld && g.toLowerCase() === name.toLowerCase())) { $('bmsg').textContent = 'Já existe um quadro com esse nome.'; return; }
   addBoard(name, color);
-  if (bOld && bOld !== name) { const ch = moveAll(bOld, name); setBoards({[bOld]: null}); if (board === bOld) board = name; save(...ch); } else render();
+  if (bOld && bOld !== name) { const ch = moveAll(bOld, name); setBoards({[bOld]: null}); if (pos[bOld]) setPos({[name]: pos[bOld], [bOld]: null}); if (board === bOld) board = name; save(...ch); } else render();
   $('bDlg').close();
 };
 $('bdel').onclick = () => {
   const name = bOld, color = colorNames()[name], ids = inUse().filter(t => t.group === name).map(t => t.id); $('bDlg').close();
+  const spot = pos[name]; if (spot) setPos({[name]: null});
   addBoard(name, color); const ch = moveAll(name, ''); setBoards({[name]: null}); if (board === name) history.back();
   save(...ch);
   toast(ids.length ? 'Quadro apagado. As atividades foram para Sem quadro.' : 'Quadro apagado', () => {
-    setBoards({[name]: color}); save(...tasks.filter(t => ids.includes(t.id) && t.type !== 'gone').map(t => { t.group = name; return {patch: [t, {group: name}]}; }));
+    setBoards({[name]: color}); if (spot) setPos({[name]: spot}); save(...tasks.filter(t => ids.includes(t.id) && t.type !== 'gone').map(t => { t.group = name; return {patch: [t, {group: name}]}; }));
   });
 };
 // undo: função que desfaz
@@ -708,7 +784,7 @@ $('tabN').onclick = () => { tab = 'notes'; render(); };
 // Vira o dia mesmo com o app aberto ou voltando do segundo plano.
 const checkDay = () => { if (shownDay !== today()) render(); };
 setInterval(checkDay, 30000); document.addEventListener('visibilitychange', checkDay);
-addEventListener('storage', e => { if (e.key === KEY || e.key === null) { tasks = load(); render(); } if (e.key === NKEY) { notes = loadNotes(); render(); } if (e.key === BOARDS || e.key === OFF) { boards = readMap(BOARDS); offs = readMap(OFF); render(); } });
+addEventListener('storage', e => { if (e.key === KEY || e.key === null) { tasks = load(); render(); } if (e.key === NKEY) { notes = loadNotes(); render(); } if (e.key === BOARDS || e.key === OFF || e.key === POS) { boards = readMap(BOARDS); pos = readMap(POS); offs = readMap(OFF); render(); } });
 
 // --- conta, sincronização e avisos
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -747,7 +823,8 @@ async function connect(){
     notes = list; saveNotes();
   }, s => {
     summary = s.summary || ''; offs = {...s.off, ...readMap(OFFQ)}; localStorage.setItem(OFF, JSON.stringify(offs));
-    boards = {...s.boards, ...readMap(BOARDSQ)}; localStorage.setItem(BOARDS, JSON.stringify(boards)); renderAccount(); render();
+    boards = {...s.boards, ...readMap(BOARDSQ)}; localStorage.setItem(BOARDS, JSON.stringify(boards));
+    pos = {...s.pos, ...readMap(POSQ)}; localStorage.setItem(POS, JSON.stringify(pos)); renderAccount(); render();
   }, e => { live = false; syncFail(e); renderAccount(); });
   if (localStorage.getItem(PUSH) && Notification.permission === 'granted') cloud.enablePush(deviceId()).catch(console.warn);
 }
@@ -767,7 +844,7 @@ $('logout').onclick = async () => {
   try {
     if (localStorage.getItem(PUSH)) await cloud.disablePush(deviceId());
     await cloud.logout();
-    [SYNCED, QUEUE, PUSH, OFF, OFFQ, BOARDS, BOARDSQ, NKEY].forEach(k => localStorage.removeItem(k)); tasks = []; notes = []; offs = {}; boards = {}; board = null; save(); // continuam na conta
+    [SYNCED, QUEUE, PUSH, OFF, OFFQ, BOARDS, BOARDSQ, POS, POSQ, NKEY].forEach(k => localStorage.removeItem(k)); tasks = []; notes = []; offs = {}; boards = {}; pos = {}; board = null; save(); // continuam na conta
   } catch (e) { say(e); }
 };
 $('sum').onchange = () => { summary = $('sum').value; if (live) cloud.saveSettings({summary, tz: TZ}).catch(say); };
