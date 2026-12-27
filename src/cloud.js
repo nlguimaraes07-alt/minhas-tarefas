@@ -11,7 +11,8 @@ export const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistenc
 export const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 
 const me = () => doc(db, 'users', auth.currentUser.uid);
-const task = id => doc(me(), 'tasks', id);
+// Ids começados com "n/" são notas; o resto são tarefas.
+const task = id => id.startsWith('n/') ? doc(me(), 'notes', id.slice(2)) : doc(me(), 'tasks', id);
 const device = id => doc(me(), 'devices', id);
 const strip = ({ id, ...rest }) => rest;
 
@@ -32,10 +33,11 @@ export async function ensureSettings(defaults) {
   const s = await getDocFromServer(me()); if (!s.exists()) await setDoc(me(), defaults);
 }
 export const saveSettings = s => setDoc(me(), s, { merge: true });
-export function watch(onTasks, onSettings, onError) {
+export function watch(onTasks, onNotes, onSettings, onError) {
   const a = onSnapshot(collection(me(), 'tasks'), s => onTasks(s.docs.map(d => ({ ...d.data(), id: d.id })), s.metadata.fromCache), onError);
   const b = onSnapshot(me(), s => s.exists() && onSettings(s.data()), onError);
-  return () => { a(); b(); };
+  const c = onSnapshot(collection(me(), 'notes'), s => onNotes(s.docs.map(d => ({ ...d.data(), id: d.id })), s.metadata.fromCache), onError);
+  return () => { a(); b(); c(); };
 }
 
 export const pushSupported = () => isSupported().catch(() => false);

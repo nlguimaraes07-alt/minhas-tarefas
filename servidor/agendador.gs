@@ -73,8 +73,8 @@ function avisos_(tarefas, usuario, antes, agora) {
   var de = f(antes, 'yyyy-MM-dd HH:mm'), ate = f(agora, 'yyyy-MM-dd HH:mm');
   // Perto da meia-noite o intervalo pega dois dias: cada aviso é conferido no dia em que foi marcado.
   var dias = [de.slice(0, 10), ate.slice(0, 10)].filter(function (d, i, l) { return l.indexOf(d) === i; }), avisos = [];
-  var aviso = function (t, dia, texto) { return { title: t.name, body: texto, tag: 'tarefa-' + t.id, id: t.id, day: dia }; };
-  tarefas = tarefas.filter(function (t) { return t.type !== 'gone'; }).sort(function (a, b) { return a.created - b.created; });
+  var aviso = function (t, dia, texto) { return { title: (t.crit ? 'Crítico: ' : '') + t.name, body: texto, tag: 'tarefa-' + t.id, id: t.id, day: dia }; };
+  tarefas = tarefas.filter(function (t) { return t.type !== 'gone'; }).sort(function (a, b) { return (b.crit ? 1 : 0) - (a.crit ? 1 : 0) || a.created - b.created; });
   dias.forEach(function (dia) {
     var naHora = function (h) { var x = dia + ' ' + h; return !!h && x > de && x <= ate; };
     var pendentes = tarefas.filter(function (t) { return t.type === 'daily' ? cai_(t.rule, dia) && !(t.doneOn >= dia) : !t.doneOn && !(t.date > dia); });
@@ -82,11 +82,16 @@ function avisos_(tarefas, usuario, antes, agora) {
     var folga = !!(usuario.off && usuario.off[dia]);
     if (folga) pendentes = pendentes.filter(function (t) { return t.date === dia; });
     // Variável com data avisa só naquele dia; sem data, todo dia até concluir.
-    pendentes.filter(function (t) { return naHora(t.time) && (!t.date || t.date === dia); }).forEach(function (t) {
-      avisos.push(aviso(t, dia, 'Ainda não foi feita. Aviso das ' + t.time + '.'));
+    pendentes.forEach(function (t) {
+      if (!t.time || (t.date && t.date !== dia)) return;
+      if (naHora(t.time)) avisos.push(aviso(t, dia, 'Ainda não foi feita. Aviso das ' + t.time + '.'));
+      // Crítico: repete a cada hora, até 3 vezes, no mesmo dia. Se a pessoa adiou, vale o "Lembrar em 1 hora".
+      else if (t.crit && !(t.snoozeDay === dia && t.snooze > antes) && [1, 2, 3].some(function (n) {
+        var h = Number(t.time.slice(0, 2)) + n; return h < 24 && naHora((h < 10 ? '0' : '') + h + t.time.slice(2));
+      })) avisos.push(aviso(t, dia, 'Continua pendente desde ' + t.time + '.'));
     });
     if (!folga && naHora(usuario.summary) && pendentes.length) {
-      var nomes = pendentes.slice(0, 8).map(function (t) { return '• ' + t.name + (t.date && t.date < dia ? ' (atrasada)' : ''); });
+      var nomes = pendentes.slice(0, 8).map(function (t) { return '• ' + (t.crit ? 'Crítico: ' : '') + t.name + (t.date && t.date < dia ? ' (atrasada)' : ''); });
       if (pendentes.length > 8) nomes.push('e mais ' + (pendentes.length - 8));
       avisos.push({ title: pendentes.length === 1 ? 'Falta 1 tarefa' : 'Faltam ' + pendentes.length + ' tarefas', body: nomes.join('\n'), tag: 'resumo' });
     }

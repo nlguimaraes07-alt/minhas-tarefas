@@ -1,7 +1,7 @@
 // Abre do cache (funciona offline) e atualiza em segundo plano para a próxima abertura.
 importScripts('sw-cloud.js');
-const PREFIX = 'minhas-tarefas-', CACHE = PREFIX + 'v3';
-const FILES = ['./', 'cloud.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/icon-180.png'];
+const PREFIX = 'minhas-tarefas-', CACHE = PREFIX + 'v4';
+const FILES = ['./', 'cloud.js?v=4', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/icon-180.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())));
 // Só apaga caches deste app: outros sites do mesmo usuário dividem a mesma origem.

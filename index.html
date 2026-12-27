@@ -98,6 +98,23 @@ select.time{flex:1.4;min-width:0}
 #mday{width:84px}
 .name small.late{color:var(--danger);font-weight:600}
 #more{flex:1;min-height:44px;border:1.5px solid var(--line);border-radius:10px;color:var(--soft)}
+li.crit{box-shadow:inset 4px 0 var(--danger)}
+#crit h2{color:var(--danger)}
+.group summary{color:var(--ink);font-weight:700;font-size:1.05rem}
+.group summary .count{margin-left:auto;font-weight:400}
+.tabs{width:100%;max-width:620px;margin:12px auto 0;padding-inline:16px;display:flex;gap:8px}
+.tabs button{flex:1;min-height:44px;border-radius:10px;color:var(--soft)}
+.tabs [aria-pressed=true]{background:var(--card);color:var(--accent);font-weight:700}
+.field input[type=checkbox]{width:26px;height:26px;accent-color:var(--danger)}
+#gnew{width:100%;margin-top:10px}
+.find{display:flex;gap:8px;margin:18px 0 14px}
+.note{display:block;width:100%;text-align:left;padding:14px 16px;overflow-wrap:anywhere}
+.note b{display:block;font-weight:600}
+.note span{color:var(--soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.note small{color:var(--soft);font-size:.85rem}
+#nt{width:100%;height:min(46dvh,420px);resize:none;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:inherit;padding:12px 14px}
+#noteDlg{width:min(620px,calc(100vw - 24px))}
+#noteDlg .actions{flex-wrap:wrap;margin-top:10px}
 #msg{color:var(--danger)}
 dialog h2{margin-bottom:14px;font-size:1.2rem}
 dialog .types{margin-top:12px}
@@ -111,6 +128,7 @@ dialog .types{margin-top:12px}
 </head>
 <body>
 <header><h1 id="date"></h1><div><button id="install" hidden>Instalar</button><button id="gear" aria-label="Sincronização e avisos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/></svg></button></div></header>
+<div class="tabs"><button id="tabT">Tarefas</button><button id="tabN">Notas</button></div>
 <nav id="week" aria-label="Dias"><button class="nav" id="prev" aria-label="Dias anteriores">‹</button><div id="days"></div><button class="nav" id="next" aria-label="Dias seguintes">›</button></nav>
 <main id="past" class="past" hidden>
   <section aria-labelledby="hpd"><div class="head"><h2 id="hpd">Fixas</h2><span class="count" id="cpd"></span></div><ul id="pd"></ul></section>
@@ -120,19 +138,25 @@ dialog .types{margin-top:12px}
   <button class="wide" id="back">Voltar para hoje</button>
 </main>
 <main id="now">
+  <section id="crit" aria-labelledby="hc"><div class="head"><h2 id="hc">Críticos</h2><span class="count" id="cc"></span></div><ul id="critical"></ul></section>
   <section aria-labelledby="hd"><div class="head"><h2 id="hd">Fixas</h2><span class="count" id="cd"></span></div>
     <ul id="daily"></ul><p class="empty" id="ed"></p>
     <details id="restBox"><summary id="rs"></summary><ul id="rest"></ul></details>
     <button class="link" id="off"></button></section>
+  <div id="groups"></div>
   <section aria-labelledby="hv"><div class="head"><h2 id="hv">Variáveis</h2><span class="count" id="cv"></span></div>
     <ul id="open"></ul><p class="empty" id="ev"></p>
     <details id="doneBox"><summary id="ds"></summary><ul id="done"></ul><button class="link" id="clear">Apagar concluídas</button></details></section>
+</main>
+<main id="notes" hidden>
+  <div class="find"><input class="text" type="search" id="nq" aria-label="Buscar nas notas" placeholder="Buscar"><button class="primary" id="nadd">Nova nota</button></div>
+  <ul id="nl"></ul><p class="empty" id="ne"></p>
 </main>
 <div class="bar" id="bar"><form id="add" autocomplete="off">
   <fieldset class="types" aria-label="Tipo da tarefa">
     <label><input type="radio" name="type" value="daily" checked><span>Fixa</span></label>
     <label><input type="radio" name="type" value="once"><span>Variável</span></label>
-    <button type="button" id="more">Quando…</button></fieldset>
+    <button type="button" id="more">Opções…</button></fieldset>
   <div class="row"><input class="text" id="new" aria-label="Nova tarefa" placeholder="Nova tarefa" maxlength="200" enterkeyhint="done"><button class="primary">Criar</button></div>
 </form></div>
 <dialog id="edit" aria-labelledby="et"><form id="ef" autocomplete="off" novalidate>
@@ -147,9 +171,16 @@ dialog .types{margin-top:12px}
     <div class="field" id="mf"><span id="ml">Todo mês no dia</span><input class="time" type="number" inputmode="numeric" min="1" max="31" id="mday" aria-labelledby="ml"></div></div>
   <div class="field" id="loose"><span id="dl">Data</span><input class="time" type="date" id="edate" aria-labelledby="dl"><button type="button" id="nodate">Sem data</button></div>
   <div class="field"><span id="tl">Avisar às</span><input class="time" type="time" id="etime" aria-labelledby="tl"><button type="button" id="notime">Sem aviso</button></div>
+  <div class="field"><span id="gl">Grupo</span><select class="time" id="egroup" aria-labelledby="gl"></select></div>
+  <input class="text" id="gnew" aria-label="Nome do novo grupo" placeholder="Nome do grupo" maxlength="40">
+  <div class="field"><label for="ecrit">Crítico</label><input type="checkbox" id="ecrit"></div>
   <p class="hint" id="eh"></p>
   <div class="actions"><button type="button" class="del" id="del">Apagar</button><button type="button" id="cancel">Cancelar</button><button class="primary">Salvar</button></div>
 </form></dialog>
+<dialog id="noteDlg" aria-label="Nota">
+  <textarea id="nt" aria-label="Texto da nota" placeholder="Escreva aqui"></textarea>
+  <div class="actions"><button class="del" id="ndel">Apagar</button><button id="npin"></button><button id="ntask">Virar tarefa</button><button class="primary" id="nclose">Fechar</button></div>
+</dialog>
 <dialog id="conf" aria-labelledby="ct">
   <h2 id="ct">Sincronização e avisos</h2>
   <div id="out"><p class="hint">Entre com sua conta Google para ver as mesmas tarefas no celular e no PC e receber avisos.</p><button class="primary wide" id="login">Entrar com Google</button></div>
@@ -170,6 +201,7 @@ const KEY = 'minhas-tarefas:v1', $ = id => document.getElementById(id);
 // tarefa: {id, name, type: 'daily'|'once', doneOn: 'AAAA-MM-DD'|null, time: 'HH:MM'|null, created: número, log: {'AAAA-MM-DD': true}}
 // Fixas: rule = '' (todo dia), '12345' (dias da semana, 0 = domingo) ou 'm5' (dia do mês); plan = {dia: rule} guarda
 // desde quando cada regra vale, para o histórico não mudar. Variáveis: date = 'AAAA-MM-DD'|null.
+// crit = crítico (vai para o topo e o aviso se repete). group = nome do grupo ou ''.
 // snooze/snoozeDay: "Lembrar em 1 hora", gravado pelo aviso.
 // Apagar algo que já foi feito vira type 'gone' (com was e gone = dia): some da lista, mas fica no histórico.
 // Uma tarefa "todo dia" só conta como feita se doneOn for hoje: por isso desmarca sozinha.
@@ -208,8 +240,13 @@ const dailyOn = day => tasks.filter(t => dailyDone(t, day) || (kind(t) === 'dail
 const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], ORDER = [1, 2, 3, 4, 5, 6, 0];
 const ruleText = u => !u ? '' : u[0] === 'm' ? 'todo dia ' + u.slice(1) : u === '12345' ? 'seg a sex' : u === '123456' ? 'seg a sáb' : ORDER.filter(d => u.includes(d)).map(d => WD[d]).join(', ');
 const late = t => t.type === 'once' && t.date && !t.doneOn && t.date < today();
+const offToday = () => !!offs[today()];
+const inToday = t => t.type === 'daily' ? isDone(t) || (!offToday() && matches(t.rule, today())) : !t.doneOn || (!!t.group && t.doneOn === today());
+const critTop = t => !!t.crit && !isDone(t) && inToday(t) && !(t.date > today());
+const FOLD = 'minhas-tarefas:recolhidos';
 function info(t){
   const p = [];
+  if (t.group && (critTop(t) || !inToday(t))) p.push(t.group);
   if (t.type === 'daily') p.push(ruleText(t.rule));
   else if (t.date) { const d = asDate(t.date); p.push(late(t) ? 'atrasada, era ' + d.toLocaleDateString('pt-BR', {day:'numeric', month:'short'}) : t.date === today() ? 'hoje' : t.date === iso(asDate(today(), 1)) ? 'amanhã' : d.toLocaleDateString('pt-BR', {weekday:'short', day:'numeric', month:'short'})); }
   if (t.time) p.push('aviso às ' + t.time);
@@ -220,6 +257,11 @@ function setLog(t, day, v, fields){ t.log = {...t.log, [day]: v}; fields['log.' 
 // doneOn só guarda o último dia: antes de mudar, passa esse dia para o histórico.
 function keepLast(t, fields){ if (t.type === 'daily' && t.doneOn && t.log?.[t.doneOn] === undefined) setLog(t, t.doneOn, true, fields); }
 function load(){ try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v.map((t, i) => ({time: null, created: i, ...t})) : []; } catch { return []; } }
+const NKEY = 'minhas-tarefas:notas';
+// nota: {id, text, pin, created, updated}. Na fila e na nuvem o id leva "n/" na frente.
+const loadNotes = () => { try { return JSON.parse(localStorage.getItem(NKEY)) || []; } catch { return []; } };
+let notes = loadNotes(), tab = 'tasks';
+const asDoc = n => ({...n, id: 'n/' + n.id});
 let tasks = load(), editing = null, undoTo = null, timer, shownDay;
 
 // Nuvem: cada mudança fica em QUEUE até o servidor confirmar, mesmo que o app feche antes.
@@ -248,11 +290,11 @@ function save(...changes){
 }
 function item(t){
   const li = document.createElement('li'), done = isDone(t);
-  li.className = done ? 'done' : ''; li.dataset.id = t.id;
+  li.className = (done ? 'done' : '') + (t.crit ? ' crit' : ''); li.dataset.id = t.id;
   li.innerHTML = '<button class="check" role="checkbox"><i><svg viewBox="0 0 24 24" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l5 5L19 7"/></svg></i></button><button class="name"></button>';
   const [c, n] = li.children, sub = info(t);
   c.setAttribute('aria-checked', done); c.setAttribute('aria-label', 'Feita: ' + t.name);
-  n.textContent = t.name; n.setAttribute('aria-label', 'Editar: ' + t.name + (sub ? ', ' + sub : ''));
+  n.textContent = t.name; n.setAttribute('aria-label', 'Editar: ' + t.name + (t.crit ? ', crítico' : '') + (sub ? ', ' + sub : ''));
   if (sub) n.append(Object.assign(document.createElement('small'), {textContent: sub, className: late(t) ? 'late' : ''}));
   c.onclick = () => {
     const f = {}, on = !isDone(t); keepLast(t, f); f.doneOn = t.doneOn = on ? today() : null;
@@ -283,7 +325,7 @@ $('off').onclick = () => setOff(today(), !offs[today()]);
 $('offPast').onclick = () => setOff(view, !offs[view]);
 $('back').onclick = () => { view = null; page = 0; render(); };
 function pastItem(t, done){
-  const li = document.createElement('li'); li.className = done ? 'done' : '';
+  const li = document.createElement('li'); li.className = (done ? 'done' : '') + (t.crit ? ' crit' : '');
   li.innerHTML = '<span class="check"><i><svg viewBox="0 0 24 24" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l5 5L19 7"/></svg></i></span><span class="name"></span>';
   li.firstChild.setAttribute('role', 'img'); li.firstChild.setAttribute('aria-label', done ? 'Feita' : 'Não feita');
   li.children[1].textContent = t.name;
@@ -301,29 +343,48 @@ function renderPast(){
   $('offPast').textContent = offs[view] ? 'Não foi folga' : 'Marcar este dia como folga';
   $('cpd').textContent = `${d.filter(t => dailyDone(t, view)).length} de ${d.length}`;
 }
+const groupNames = () => [...new Set(tasks.filter(t => t.type !== 'gone' && t.group).map(t => t.group))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 function render(){
   if (shownDay && shownDay !== today() && view === today()) view = null;
-  shownDay = today(); renderWeek();
+  shownDay = today();
+  $('tabT').setAttribute('aria-pressed', tab === 'tasks'); $('tabN').setAttribute('aria-pressed', tab === 'notes');
+  $('notes').hidden = tab !== 'notes'; $('week').hidden = tab === 'notes';
+  if (tab === 'notes') { $('past').hidden = $('now').hidden = $('bar').hidden = true; $('date').textContent = 'Notas'; return renderNotes(); }
+  renderWeek();
   $('past').hidden = !view; $('now').hidden = $('bar').hidden = !!view;
   if (view) renderPast();
   $('date').textContent = asDate(view || shownDay).toLocaleDateString('pt-BR', {weekday:'long', day:'numeric', month:'long'});
-  const all = tasks.filter(t => t.type === 'daily'), off = !!offs[shownDay], d = all.filter(t => isDone(t) || (!off && matches(t.rule, shownDay))), rest = all.filter(t => !d.includes(t)), v = tasks.filter(t => t.type === 'once');
+  const all = tasks.filter(t => t.type === 'daily'), off = !!offs[shownDay], d = all.filter(inToday), rest = all.filter(t => !d.includes(t)), v = tasks.filter(t => t.type === 'once');
   // vencidas e de hoje primeiro, depois as sem data, depois as futuras
   const rank = t => !t.date ? 1 : t.date <= shownDay ? 0 : 2;
-  const open = v.filter(t => !isDone(t)).sort((a, b) => rank(a) - rank(b) || (a.date || '').localeCompare(b.date || '') || a.created - b.created), done = v.filter(isDone);
-  fill($('daily'), d); fill($('rest'), rest); $('restBox').hidden = !rest.length; $('rs').textContent = `${off ? 'Fixas em pausa' : 'Fixas de outros dias'} (${rest.length})`;
+  const open = v.filter(t => !isDone(t)).sort((a, b) => rank(a) - rank(b) || (a.date || '').localeCompare(b.date || '') || a.created - b.created), done = v.filter(t => !inToday(t));
+  const today_ = [...d, ...open, ...v.filter(t => isDone(t) && inToday(t))], top = today_.filter(critTop), free = l => l.filter(t => !t.group), body = l => l.filter(t => !critTop(t));
+  const up = l => { const k = l.filter(critTop).length; return k ? ` (${k} no topo)` : ''; }, tally = l => l.length ? `${l.filter(isDone).length} de ${l.length}${up(l)}` : '';
+  $('crit').hidden = !top.length; fill($('critical'), top); $('cc').textContent = top.length;
+  const fold = readMap(FOLD);
+  $('groups').replaceChildren(...groupNames().map(g => [g, today_.filter(t => t.group === g)]).filter(([, l]) => l.length).map(([g, l]) => {
+    const e = document.createElement('section'); e.className = 'group';
+    e.innerHTML = '<details><summary><span></span><span class="count"></span></summary><ul></ul></details>';
+    const x = e.firstChild; x.open = !fold[g]; x.querySelector('span').textContent = g; x.querySelector('.count').textContent = tally(l); fill(x.querySelector('ul'), body(l));
+    x.firstChild.onclick = () => { const f = readMap(FOLD); if (x.open) f[g] = true; else delete f[g]; // x.open ainda é o estado de antes do toque
+      localStorage.setItem(FOLD, JSON.stringify(f)); };
+    return e;
+  }));
+  const fd = free(d), fo = free(open);
+  fill($('daily'), body(fd)); fill($('rest'), rest); $('restBox').hidden = !rest.length; $('rs').textContent = `${off ? 'Fixas em pausa' : 'Fixas de outros dias'} (${rest.length})`;
   $('off').textContent = off ? 'Cancelar folga' : 'Hoje é folga'; $('off').hidden = !off && !all.length;
-  $('ed').textContent = off ? 'Hoje é folga: as fixas não avisam nem contam no histórico.' : rest.length ? 'Nenhuma tarefa fixa para hoje.' : 'Nenhuma tarefa fixa. As que você criar aqui desmarcam sozinhas a cada novo dia.';
-  fill($('open'), open); fill($('done'), done);
-  $('ed').hidden = d.length > 0; $('ev').hidden = open.length > 0;
-  $('ev').textContent = done.length ? 'Nenhuma tarefa pendente.' : 'Nenhuma tarefa avulsa. As que você criar aqui ficam até você concluir.';
-  $('cd').textContent = d.length ? `${d.filter(isDone).length} de ${d.length}` : '';
-  $('cv').textContent = open.length ? `${open.length} ${open.length > 1 ? 'pendentes' : 'pendente'}` : '';
+  $('ed').textContent = off ? 'Hoje é folga: as fixas não avisam nem contam no histórico.' : d.length ? 'As fixas de hoje estão em Críticos ou nos grupos.' : rest.length ? 'Nenhuma tarefa fixa para hoje.' : 'Nenhuma tarefa fixa. As que você criar aqui desmarcam sozinhas a cada novo dia.';
+  fill($('open'), body(fo)); fill($('done'), done);
+  $('ed').hidden = body(fd).length > 0; $('ev').hidden = body(fo).length > 0;
+  $('ev').textContent = open.length ? 'As variáveis pendentes estão em Críticos ou nos grupos.' : done.length ? 'Nenhuma tarefa pendente.' : 'Nenhuma tarefa avulsa. As que você criar aqui ficam até você concluir.';
+  $('cd').textContent = tally(fd);
+  $('cv').textContent = fo.length ? `${fo.length} ${fo.length > 1 ? 'pendentes' : 'pendente'}${up(fo)}` : '';
   $('doneBox').hidden = !done.length; $('ds').textContent = `Concluídas (${done.length})`;
 }
-function toast(msg, prev){
-  const el = $('toast'); clearTimeout(timer); undoTo = prev || null;
-  el.firstElementChild.textContent = msg; el.lastElementChild.hidden = !prev; el.hidden = false;
+// undo: função que desfaz
+function toast(msg, undo){
+  const el = $('toast'); clearTimeout(timer); undoTo = undo || null;
+  el.firstElementChild.textContent = msg; el.lastElementChild.hidden = !undo; el.hidden = false;
   timer = setTimeout(() => el.hidden = true, 6000);
 }
 // Desfazer devolve só o que foi apagado, sem reverter mudanças feitas depois.
@@ -337,11 +398,12 @@ function remove(gone, msg){
       Object.entries(f).forEach(([k, v]) => k.startsWith('log.') || (t[k] = v)); changes.push({patch: [t, f]});
     } else { tasks = tasks.filter(x => x.id !== t.id); changes.push({del: t.id}); }
   });
-  save(...changes); toast(msg, back);
+  save(...changes); toast(msg, () => { tasks = tasks.filter(t => !back.some(b => b.id === t.id)).concat(back); save(...back.map(t => ({put: t}))); });
 }
-$('toast').lastElementChild.onclick = () => { const back = undoTo || []; undoTo = null; $('toast').hidden = true; tasks = tasks.filter(t => !back.some(b => b.id === t.id)).concat(back); save(...back.map(t => ({put: t}))); };
-$('clear').onclick = () => remove(tasks.filter(t => t.type === 'once' && isDone(t)), 'Concluídas apagadas');
+$('toast').lastElementChild.onclick = () => { const f = undoTo; undoTo = null; $('toast').hidden = true; f?.(); };
+$('clear').onclick = () => remove(tasks.filter(t => t.type === 'once' && isDone(t) && !inToday(t)), 'Concluídas apagadas');
 
+let fromNote = null; // ao criar tarefa a partir de uma nota
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7).padEnd(5, '0');
 function create(f){
   const t = {id: newId(), doneOn: null, time: null, created: Date.now(), ...f};
@@ -362,7 +424,11 @@ $('nodate').onclick = () => { $('edate').value = ''; showWhen(); };
 function showWhen(){
   const daily = $('ef').elements.etype.value === 'daily', r = $('rep').value;
   $('fixed').hidden = !daily; $('loose').hidden = daily; $('wd').hidden = r !== 'w'; $('mf').hidden = r !== 'm';
-  $('eh').textContent = !daily && $('etime').value && !$('edate').value ? 'Sem data, avisa todo dia nesse horário até você concluir.' : '';
+  $('gnew').hidden = $('egroup').value !== '+';
+  const h = [];
+  if (!daily && $('etime').value && !$('edate').value) h.push('Sem data, avisa todo dia nesse horário até você concluir.');
+  if ($('ecrit').checked) h.push($('etime').value ? 'Crítico: se não for feito, avisa de novo a cada hora, até 3 vezes.' : 'Crítico sem horário: fica no topo e no resumo do dia, sem aviso próprio.');
+  $('eh').textContent = h.join(' ');
 }
 $('ef').oninput = showWhen;
 function openEdit(t){
@@ -371,6 +437,8 @@ function openEdit(t){
   $('en').value = t.name; $('ef').elements.etype.value = t.type; $('etime').value = t.time || ''; $('edate').value = t.date || '';
   $('rep').value = preset ? u : u[0] === 'm' ? 'm' : 'w'; $('mday').value = u[0] === 'm' ? u.slice(1) : '';
   $('wd').querySelectorAll('input').forEach(i => i.checked = u[0] !== 'm' && u.includes(i.value));
+  $('egroup').replaceChildren(new Option('Sem grupo', ''), ...groupNames().map(g => new Option(g, 'g:' + g)), new Option('Novo grupo…', '+'));
+  $('egroup').value = t.group ? 'g:' + t.group : ''; $('gnew').value = ''; $('ecrit').checked = !!t.crit;
   showWhen(); $('edit').showModal();
 }
 // null = falta escolher os dias
@@ -385,8 +453,11 @@ $('ef').onsubmit = e => {
   e.preventDefault(); const t = current(), name = $('en').value.trim(); if (!name) return $('en').focus();
   const type = e.target.elements.etype.value, daily = type === 'daily', rule = daily ? readRule() : '';
   if (rule === null) { $('eh').textContent = 'Escolha pelo menos um dia.'; return; }
-  const f = {name, type, time: $('etime').value || null, date: daily ? null : $('edate').value || null, rule};
-  if (!editing) create(f);
+  let group = $('egroup').value === '+' ? $('gnew').value.trim() : $('egroup').value.slice(2);
+  if ($('egroup').value === '+' && !group) return $('gnew').focus();
+  group = groupNames().find(g => g.toLowerCase() === group.toLowerCase()) || group; // "painéis" entra em "Painéis"
+  const f = {name, type, group, crit: $('ecrit').checked, time: $('etime').value || null, date: daily ? null : $('edate').value || null, rule};
+  if (!editing) { create(f); fromNote?.(); }
   else if (t) {
     if (type !== t.type) {
       const done = isDone(t); keepLast(t, f); f.doneOn = done ? today() : null;
@@ -399,13 +470,63 @@ $('ef').onsubmit = e => {
   }
   $('edit').close();
 };
+$('edit').addEventListener('close', () => fromNote = null);
 $('cancel').onclick = () => $('edit').close();
 $('del').onclick = () => { const t = current(); $('edit').close(); if (t) remove([t], 'Tarefa apagada'); };
+
+// --- notas
+const plain = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+let noteId = null, noteTimer;
+function saveNotes(...changes){ changes.forEach(sync); try { localStorage.setItem(NKEY, JSON.stringify(notes)); } catch { toast('Não foi possível salvar neste aparelho.'); } render(); }
+function renderNotes(){
+  const q = plain($('nq').value.trim()), l = notes.filter(n => plain(n.text).includes(q)).sort((a, b) => !!b.pin - !!a.pin || b.updated - a.updated);
+  $('nl').replaceChildren(...l.map(n => {
+    const li = document.createElement('li'), b = document.createElement('button'), [first, ...more] = n.text.trim().split('\n');
+    b.className = 'note'; b.innerHTML = '<b></b><span></span><small></small>';
+    b.children[0].textContent = first; b.children[1].textContent = more.join(' ').trim();
+    b.children[2].textContent = (n.pin ? 'Fixada · ' : '') + new Date(n.updated).toLocaleDateString('pt-BR', {day:'numeric', month:'short'});
+    b.onclick = () => openNote(n); li.append(b); return li;
+  }));
+  $('nl').hidden = !l.length; $('ne').hidden = l.length > 0;
+  $('ne').textContent = notes.length ? 'Nenhuma nota encontrada.' : 'Nenhuma nota ainda. Toque em "Nova nota" para começar.';
+}
+const note = () => notes.find(n => n.id === noteId);
+function openNote(n){ noteId = n?.id || null; $('nt').value = n?.text || ''; showPin(); $('noteDlg').showModal(); if (!n) $('nt').focus(); }
+const showPin = () => { $('npin').textContent = note()?.pin ? 'Desafixar' : 'Fixar'; };
+// Salva enquanto digita; a nota só nasce quando tem texto.
+function storeNote(){
+  clearTimeout(noteTimer); const text = $('nt').value, n = note(), now = Date.now();
+  if (!n) { if (!text.trim() || noteId) return; noteId = newId(); const x = {id: noteId, text, pin: false, created: now, updated: now}; notes.push(x); saveNotes({put: asDoc(x)}); }
+  else if (n.text !== text && text.trim()) { n.text = text; n.updated = now; saveNotes({patch: [asDoc(n), {text, updated: now}]}); }
+}
+function removeNote(n, msg){
+  const back = {...n}; notes = notes.filter(x => x.id !== n.id); saveNotes({del: 'n/' + n.id});
+  toast(msg, () => { notes = notes.filter(x => x.id !== back.id).concat(back); saveNotes({put: asDoc(back)}); });
+}
+$('nt').oninput = () => { clearTimeout(noteTimer); noteTimer = setTimeout(storeNote, 500); };
+$('noteDlg').addEventListener('close', () => { storeNote(); const n = note(); if (n && !$('nt').value.trim()) removeNote(n, 'Nota apagada'); noteId = null; });
+const flushNote = () => { if ($('noteDlg').open || noteId) storeNote(); };
+addEventListener('pagehide', flushNote);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushNote(); });
+$('nadd').onclick = () => openNote(null);
+$('nclose').onclick = () => { storeNote(); $('noteDlg').close(); };
+$('ndel').onclick = () => { const n = note(); clearTimeout(noteTimer); noteId = null; $('nt').value = ''; $('noteDlg').close(); if (n) removeNote(n, 'Nota apagada'); };
+$('npin').onclick = () => { storeNote(); const n = note(); if (!n) return $('nt').focus(); n.pin = !n.pin; saveNotes({patch: [asDoc(n), {pin: n.pin}]}); showPin(); };
+$('ntask').onclick = () => {
+  storeNote(); const n = note(); if (!n) return $('nt').focus();
+  $('noteDlg').close(); const lines = n.text.trim().split('\n');
+  openEdit({name: lines[0].slice(0, 200), type: 'once'});
+  // Nota de uma linha vira a tarefa; se tem mais texto, a nota fica para nada se perder.
+  fromNote = () => lines.length === 1 && lines[0].length <= 200 ? removeNote(n, 'A nota virou tarefa') : toast('Tarefa criada. A nota continua em Notas.');
+};
+$('nq').oninput = renderNotes;
+$('tabT').onclick = () => { tab = 'tasks'; view = null; render(); };
+$('tabN').onclick = () => { tab = 'notes'; render(); };
 
 // Vira o dia mesmo com o app aberto ou voltando do segundo plano.
 const checkDay = () => { if (shownDay !== today()) render(); };
 setInterval(checkDay, 30000); document.addEventListener('visibilitychange', checkDay);
-addEventListener('storage', e => { if (e.key === KEY || e.key === null) { tasks = load(); render(); } });
+addEventListener('storage', e => { if (e.key === KEY || e.key === null) { tasks = load(); render(); } if (e.key === NKEY) { notes = loadNotes(); render(); } });
 
 // --- conta, sincronização e avisos
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -426,10 +547,10 @@ async function connect(){
   const uid = user.uid;
   if (localStorage.getItem(SYNCED) !== uid) { // primeira vez neste aparelho: leva as tarefas que já existem
     await cloud.ensureSettings({summary: '12:00', tz: TZ});
-    const sent = JSON.stringify(tasks); await cloud.upload(tasks);
+    const every = () => [...tasks, ...notes.map(asDoc)], sent = JSON.stringify(every()); await cloud.upload(every());
     if (user?.uid !== uid) return;
     const before = Object.fromEntries(JSON.parse(sent).map(t => [t.id, JSON.stringify(t)])), q = {};
-    tasks.forEach(t => { if (before[t.id] !== JSON.stringify(t)) q[t.id] = {put: t}; delete before[t.id]; });
+    every().forEach(t => { if (before[t.id] !== JSON.stringify(t)) q[t.id] = {put: t}; delete before[t.id]; });
     Object.keys(before).forEach(id => q[id] = {del: id}); // mudou algo durante o envio
     localStorage.setItem(QUEUE, JSON.stringify(q)); localStorage.setItem(SYNCED, uid);
   }
@@ -439,12 +560,15 @@ async function connect(){
   stopWatch = cloud.watch((list, fromCache) => {
     if (fromCache && !list.length && tasks.length) return; // cache ainda vazio: espera o servidor
     tasks = list; save();
+  }, (list, fromCache) => {
+    if (fromCache && !list.length && notes.length) return;
+    notes = list; saveNotes();
   }, s => {
     summary = s.summary || ''; offs = {...s.off, ...readMap(OFFQ)}; localStorage.setItem(OFF, JSON.stringify(offs)); renderAccount(); render();
   }, e => { live = false; syncFail(e); renderAccount(); });
   if (localStorage.getItem(PUSH) && Notification.permission === 'granted') cloud.enablePush(deviceId()).catch(console.warn);
 }
-import('./cloud.js').then(c => {
+import('./cloud.js?v=4').then(c => {
   cloud = c;
   c.onUser(async u => {
     stopWatch?.(); stopWatch = null; live = false; user = u; renderAccount();
@@ -460,7 +584,7 @@ $('logout').onclick = async () => {
   try {
     if (localStorage.getItem(PUSH)) await cloud.disablePush(deviceId());
     await cloud.logout();
-    [SYNCED, QUEUE, PUSH, OFF, OFFQ].forEach(k => localStorage.removeItem(k)); tasks = []; offs = {}; save(); // continuam na conta
+    [SYNCED, QUEUE, PUSH, OFF, OFFQ, NKEY].forEach(k => localStorage.removeItem(k)); tasks = []; notes = []; offs = {}; save(); // continuam na conta
   } catch (e) { say(e); }
 };
 $('sum').onchange = () => { summary = $('sum').value; if (live) cloud.saveSettings({summary, tz: TZ}).catch(say); };
