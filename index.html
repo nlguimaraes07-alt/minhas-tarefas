@@ -37,6 +37,7 @@ header div{display:flex;gap:4px;align-items:center}
 .day i{width:24px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
 .day i::before{content:"";display:block;height:100%;width:var(--p);background:var(--accent)}
 .day i.none{visibility:hidden}
+.day em{font-style:normal;font-size:.7rem;line-height:1;color:var(--accent);height:8px}
 .day[aria-pressed=true]{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--accent)}
 .past .check i{border-style:dashed}
 .past .done .check i{border-style:solid}
@@ -115,12 +116,14 @@ dialog .types{margin-top:12px}
   <section aria-labelledby="hpd"><div class="head"><h2 id="hpd">Fixas</h2><span class="count" id="cpd"></span></div><ul id="pd"></ul></section>
   <section aria-labelledby="hpv"><div class="head"><h2 id="hpv">Variáveis concluídas</h2></div><ul id="pv"></ul></section>
   <p class="empty" id="pe">Nada registrado neste dia.</p>
+  <button class="link" id="offPast"></button>
   <button class="wide" id="back">Voltar para hoje</button>
 </main>
 <main id="now">
   <section aria-labelledby="hd"><div class="head"><h2 id="hd">Fixas</h2><span class="count" id="cd"></span></div>
     <ul id="daily"></ul><p class="empty" id="ed"></p>
-    <details id="restBox"><summary id="rs"></summary><ul id="rest"></ul></details></section>
+    <details id="restBox"><summary id="rs"></summary><ul id="rest"></ul></details>
+    <button class="link" id="off"></button></section>
   <section aria-labelledby="hv"><div class="head"><h2 id="hv">Variáveis</h2><span class="count" id="cv"></span></div>
     <ul id="open"></ul><p class="empty" id="ev"></p>
     <details id="doneBox"><summary id="ds"></summary><ul id="done"></ul><button class="link" id="clear">Apagar concluídas</button></details></section>
@@ -180,13 +183,28 @@ const kind = t => t.type === 'gone' ? t.was : t.type;
 const born = t => t.since || iso(new Date(t.created > 1e12 ? t.created : parseInt(t.id.slice(0, -5), 36) || Date.now()));
 const dailyDone = (t, day) => t.log?.[day] ?? (t.type === 'daily' && t.doneOn === day);
 const onceDone = (t, day) => kind(t) === 'once' && t.doneOn === day;
+// Folgas: {dia: true}. Na folga, as fixas não aparecem como pendentes, não avisam e não contam no histórico.
+// OFFQ guarda o que o servidor ainda não confirmou (ou tudo, antes do primeiro login).
+const OFF = 'minhas-tarefas:folgas', OFFQ = 'minhas-tarefas:folgas-fila';
+const readMap = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
+let offs = readMap(OFF);
+function setOff(day, v){
+  offs = {...offs, [day]: v}; localStorage.setItem(OFF, JSON.stringify(offs));
+  localStorage.setItem(OFFQ, JSON.stringify({...readMap(OFFQ), [day]: v})); sendOffs(); render();
+}
+function sendOffs(){
+  const sent = readMap(OFFQ); if (!live || !Object.keys(sent).length) return;
+  cloud.saveSettings({off: sent}).then(() => {
+    const q = readMap(OFFQ); Object.keys(sent).forEach(d => { if (q[d] === sent[d]) delete q[d]; }); localStorage.setItem(OFFQ, JSON.stringify(q));
+  }, syncFail);
+}
 function matches(rule, day){
   if (!rule) return true;
   const d = asDate(day); if (rule[0] !== 'm') return rule.includes(d.getDay());
   return d.getDate() === Math.min(+rule.slice(1), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()); // dia 31 cai no último do mês
 }
 function ruleAt(t, day){ const k = Object.keys(t.plan || {}).filter(d => d <= day).sort().pop(); return k ? t.plan[k] : t.plan ? '' : t.rule || ''; }
-const dailyOn = day => tasks.filter(t => dailyDone(t, day) || (kind(t) === 'daily' && born(t) <= day && !(t.gone <= day) && matches(ruleAt(t, day), day)));
+const dailyOn = day => tasks.filter(t => dailyDone(t, day) || (kind(t) === 'daily' && born(t) <= day && !(t.gone <= day) && !offs[day] && matches(ruleAt(t, day), day)));
 const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], ORDER = [1, 2, 3, 4, 5, 6, 0];
 const ruleText = u => !u ? '' : u[0] === 'm' ? 'todo dia ' + u.slice(1) : u === '12345' ? 'seg a sex' : u === '123456' ? 'seg a sáb' : ORDER.filter(d => u.includes(d)).map(d => WD[d]).join(', ');
 const late = t => t.type === 'once' && t.date && !t.doneOn && t.date < today();
@@ -252,8 +270,8 @@ function renderWeek(){
   $('days').replaceChildren(...days.map(day => {
     const l = dailyOn(day), n = l.filter(t => dailyDone(t, day)).length, b = document.createElement('button'), d = asDate(day);
     b.className = 'day'; b.setAttribute('aria-pressed', day === cur);
-    b.setAttribute('aria-label', long(day) + (l.length ? `, ${n} de ${l.length} feitas` : ''));
-    b.innerHTML = `<small>${day === now ? 'hoje' : d.toLocaleDateString('pt-BR', {weekday:'short'}).slice(0, 3)}</small><b>${d.getDate()}</b><i class="${l.length ? '' : 'none'}" style="--p:${l.length ? n / l.length * 100 : 0}%"></i>`;
+    b.setAttribute('aria-label', long(day) + (offs[day] ? ', folga' : '') + (l.length ? `, ${n} de ${l.length} feitas` : ''));
+    b.innerHTML = `<small>${day === now ? 'hoje' : d.toLocaleDateString('pt-BR', {weekday:'short'}).slice(0, 3)}</small><b>${d.getDate()}</b>${offs[day] ? '<em>folga</em>' : `<i class="${l.length ? '' : 'none'}" style="--p:${l.length ? n / l.length * 100 : 0}%"></i>`}`;
     b.onclick = () => { view = day === today() ? null : day; render(); scrollTo(0, 0); $('days').querySelector('[aria-pressed=true]')?.focus(); };
     return b;
   }));
@@ -261,6 +279,8 @@ function renderWeek(){
 }
 $('prev').onclick = () => { page++; renderWeek(); };
 $('next').onclick = () => { page--; renderWeek(); };
+$('off').onclick = () => setOff(today(), !offs[today()]);
+$('offPast').onclick = () => setOff(view, !offs[view]);
 $('back').onclick = () => { view = null; page = 0; render(); };
 function pastItem(t, done){
   const li = document.createElement('li'); li.className = done ? 'done' : '';
@@ -277,6 +297,8 @@ function renderPast(){
   const d = dailyOn(view), v = tasks.filter(t => onceDone(t, view));
   $('pd').replaceChildren(...d.map(t => pastItem(t, dailyDone(t, view)))); $('pv').replaceChildren(...v.map(t => pastItem(t, true)));
   $('pd').closest('section').hidden = !d.length; $('pv').closest('section').hidden = !v.length; $('pe').hidden = d.length + v.length > 0;
+  $('pe').textContent = offs[view] ? 'Dia de folga.' : 'Nada registrado neste dia.';
+  $('offPast').textContent = offs[view] ? 'Não foi folga' : 'Marcar este dia como folga';
   $('cpd').textContent = `${d.filter(t => dailyDone(t, view)).length} de ${d.length}`;
 }
 function render(){
@@ -285,12 +307,13 @@ function render(){
   $('past').hidden = !view; $('now').hidden = $('bar').hidden = !!view;
   if (view) renderPast();
   $('date').textContent = asDate(view || shownDay).toLocaleDateString('pt-BR', {weekday:'long', day:'numeric', month:'long'});
-  const all = tasks.filter(t => t.type === 'daily'), d = all.filter(t => isDone(t) || matches(t.rule, shownDay)), rest = all.filter(t => !d.includes(t)), v = tasks.filter(t => t.type === 'once');
+  const all = tasks.filter(t => t.type === 'daily'), off = !!offs[shownDay], d = all.filter(t => isDone(t) || (!off && matches(t.rule, shownDay))), rest = all.filter(t => !d.includes(t)), v = tasks.filter(t => t.type === 'once');
   // vencidas e de hoje primeiro, depois as sem data, depois as futuras
   const rank = t => !t.date ? 1 : t.date <= shownDay ? 0 : 2;
   const open = v.filter(t => !isDone(t)).sort((a, b) => rank(a) - rank(b) || (a.date || '').localeCompare(b.date || '') || a.created - b.created), done = v.filter(isDone);
-  fill($('daily'), d); fill($('rest'), rest); $('restBox').hidden = !rest.length; $('rs').textContent = `Fixas de outros dias (${rest.length})`;
-  $('ed').textContent = rest.length ? 'Nenhuma tarefa fixa para hoje.' : 'Nenhuma tarefa fixa. As que você criar aqui desmarcam sozinhas a cada novo dia.';
+  fill($('daily'), d); fill($('rest'), rest); $('restBox').hidden = !rest.length; $('rs').textContent = `${off ? 'Fixas em pausa' : 'Fixas de outros dias'} (${rest.length})`;
+  $('off').textContent = off ? 'Cancelar folga' : 'Hoje é folga'; $('off').hidden = !off && !all.length;
+  $('ed').textContent = off ? 'Hoje é folga: as fixas não avisam nem contam no histórico.' : rest.length ? 'Nenhuma tarefa fixa para hoje.' : 'Nenhuma tarefa fixa. As que você criar aqui desmarcam sozinhas a cada novo dia.';
   fill($('open'), open); fill($('done'), done);
   $('ed').hidden = d.length > 0; $('ev').hidden = open.length > 0;
   $('ev').textContent = done.length ? 'Nenhuma tarefa pendente.' : 'Nenhuma tarefa avulsa. As que você criar aqui ficam até você concluir.';
@@ -412,10 +435,13 @@ async function connect(){
   }
   live = true;
   for (const [id, c] of Object.entries(queue())) send(id, c);
+  sendOffs();
   stopWatch = cloud.watch((list, fromCache) => {
     if (fromCache && !list.length && tasks.length) return; // cache ainda vazio: espera o servidor
     tasks = list; save();
-  }, s => { summary = s.summary || ''; renderAccount(); }, e => { live = false; syncFail(e); renderAccount(); });
+  }, s => {
+    summary = s.summary || ''; offs = {...s.off, ...readMap(OFFQ)}; localStorage.setItem(OFF, JSON.stringify(offs)); renderAccount(); render();
+  }, e => { live = false; syncFail(e); renderAccount(); });
   if (localStorage.getItem(PUSH) && Notification.permission === 'granted') cloud.enablePush(deviceId()).catch(console.warn);
 }
 import('./cloud.js').then(c => {
@@ -434,7 +460,7 @@ $('logout').onclick = async () => {
   try {
     if (localStorage.getItem(PUSH)) await cloud.disablePush(deviceId());
     await cloud.logout();
-    [SYNCED, QUEUE, PUSH].forEach(k => localStorage.removeItem(k)); tasks = []; save(); // continuam na conta
+    [SYNCED, QUEUE, PUSH, OFF, OFFQ].forEach(k => localStorage.removeItem(k)); tasks = []; offs = {}; save(); // continuam na conta
   } catch (e) { say(e); }
 };
 $('sum').onchange = () => { summary = $('sum').value; if (live) cloud.saveSettings({summary, tz: TZ}).catch(say); };

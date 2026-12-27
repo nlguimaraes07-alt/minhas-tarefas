@@ -36,7 +36,7 @@ function diagnosticar() {
     var tz = u.tz || 'America/Sao_Paulo', f = function (ms) { return Utilities.formatDate(new Date(ms), tz, 'yyyy-MM-dd HH:mm'); };
     var tarefas = listar_(k, token, u.path + '/tasks'), hoje = f(Date.now()).slice(0, 10);
     linhas.push('Fuso: ' + tz + ' | agora: ' + f(Date.now()) + ' | última verificação: ' + (ultima ? f(ultima) : 'nunca'));
-    linhas.push('Resumo: ' + (u.summary || 'desligado') + ' | aparelhos: ' + listar_(k, token, u.path + '/devices').length + ' | tarefas: ' + tarefas.length);
+    linhas.push('Folga hoje: ' + (u.off && u.off[hoje] ? 'sim' : 'não') + ' | resumo: ' + (u.summary || 'desligado') + ' | aparelhos: ' + listar_(k, token, u.path + '/devices').length + ' | tarefas: ' + tarefas.length);
     tarefas.filter(function (t) { return t.time; }).forEach(function (t) {
       var feita = t.type === 'daily' ? t.doneOn >= hoje : !!t.doneOn;
       linhas.push('- "' + t.name + '" às ' + t.time + (feita ? ' (feita)' : ' (pendente)') + (t.type === 'gone' ? ' (apagada)' : t.type === 'daily' ? ', repete: ' + (t.rule || 'todo dia') : ', data: ' + (t.date || 'sem data')) + ', criada em ' + f(t.created));
@@ -78,11 +78,14 @@ function avisos_(tarefas, usuario, antes, agora) {
   dias.forEach(function (dia) {
     var naHora = function (h) { var x = dia + ' ' + h; return !!h && x > de && x <= ate; };
     var pendentes = tarefas.filter(function (t) { return t.type === 'daily' ? cai_(t.rule, dia) && !(t.doneOn >= dia) : !t.doneOn && !(t.date > dia); });
+    // Folga: só avisam as variáveis marcadas para este dia.
+    var folga = !!(usuario.off && usuario.off[dia]);
+    if (folga) pendentes = pendentes.filter(function (t) { return t.date === dia; });
     // Variável com data avisa só naquele dia; sem data, todo dia até concluir.
     pendentes.filter(function (t) { return naHora(t.time) && (!t.date || t.date === dia); }).forEach(function (t) {
       avisos.push(aviso(t, dia, 'Ainda não foi feita. Aviso das ' + t.time + '.'));
     });
-    if (naHora(usuario.summary) && pendentes.length) {
+    if (!folga && naHora(usuario.summary) && pendentes.length) {
       var nomes = pendentes.slice(0, 8).map(function (t) { return '• ' + t.name + (t.date && t.date < dia ? ' (atrasada)' : ''); });
       if (pendentes.length > 8) nomes.push('e mais ' + (pendentes.length - 8));
       avisos.push({ title: pendentes.length === 1 ? 'Falta 1 tarefa' : 'Faltam ' + pendentes.length + ' tarefas', body: nomes.join('\n'), tag: 'resumo' });
@@ -131,13 +134,24 @@ function listar_(k, token, path) {
     (r.documents || []).forEach(function (d) {
       var o = { id: d.name.split('/').pop(), path: d.name.split('/documents/')[1] };
       Object.keys(d.fields || {}).forEach(function (c) {
-        var v = d.fields[c]; o[c] = 'integerValue' in v ? Number(v.integerValue) : 'stringValue' in v ? v.stringValue : 'doubleValue' in v ? v.doubleValue : null;
+        o[c] = valor_(d.fields[c]);
       });
       itens.push(o);
     });
     pagina = r.nextPageToken;
   } while (pagina);
   return itens;
+}
+
+function valor_(v) {
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('stringValue' in v) return v.stringValue;
+  if ('doubleValue' in v) return v.doubleValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if (!('mapValue' in v)) return null;
+  var o = {}, f = v.mapValue.fields || {};
+  Object.keys(f).forEach(function (c) { o[c] = valor_(f[c]); });
+  return o;
 }
 
 function enviar_(k, token, aparelho, dados) {
