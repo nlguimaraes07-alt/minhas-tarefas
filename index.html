@@ -153,15 +153,23 @@ body.lousa{background:var(--board) radial-gradient(var(--dot) 1.2px,transparent 
 @media(min-width:900px){
   body.lousa header,body.lousa main,body.lousa .tabs{max-width:none;padding-inline:24px}
   body.lousa .tabs button{flex:0 1 150px}
-  #critical{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
-  #critical li{border:0}
+  #crit{display:flex;align-items:flex-start;gap:16px;width:fit-content;max-width:100%;padding:10px 12px 10px 16px}
+  #crit h2{padding:0;line-height:52px;flex:none}
+  #critical{display:flex;flex-wrap:wrap;gap:10px;background:none;overflow:visible}
+  #critical li{border:0;align-items:center;max-width:380px;min-height:52px;padding-right:12px;border-radius:12px;background:color-mix(in srgb,var(--danger) 9%,var(--card))}
+  #critical .check{width:46px;align-self:stretch}
+  #critical .check i{border-radius:50%;border-color:var(--danger)}
+  #critical .name{padding:6px 12px 6px 0;min-height:0;font-weight:600;line-height:1.25}
+  #critical .name small{font-weight:400}
+  #critical .bang{position:static;translate:none;flex:none}
+  .board .count{white-space:nowrap}
   #boards{display:block;position:relative;overflow:auto hidden;margin-top:22px}
   .board{position:absolute;width:330px;padding:0 12px 12px;user-select:none}
   .board>button{cursor:grab;touch-action:none}
   .board.drag{z-index:2;box-shadow:0 14px 28px -8px #0008}
   .board.drag>button{cursor:grabbing}
   .board>button{min-height:52px;flex-direction:row;align-items:center;gap:10px;padding:10px 2px}
-  .board .bang{position:static;translate:none}
+  .board .bang{position:static;translate:none;flex:none}
   .board.crit b{padding-right:0}
   .board .postits{grid-template-columns:1fr 1fr;gap:10px}
   .board .postits .bang{position:absolute;right:12px}
